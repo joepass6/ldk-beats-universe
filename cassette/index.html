@@ -113,6 +113,7 @@ body {
 		// 传输层优化：优先取 index.wasm.gz，用 DecompressionStream 解压后再交给引擎。
 		// 这样在任意静态服务器（不带 gzip 配置）上，wasm 从 37.7MB 降到约 9.5MB；
 		// 若 .gz 不存在、服务器已自行编码，或浏览器不支持流式解压，则原样回退到 index.wasm。
+		// 注意：升级 Godot 版本重新导出后，index.wasm 会变化，必须同步重新生成 index.wasm.gz。
 		(function () {
 			if (typeof DecompressionStream === 'undefined') {
 				return;
@@ -148,7 +149,7 @@ body {
 		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1087112,"index.wasm":37685705},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1088520,"index.wasm":37685705},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

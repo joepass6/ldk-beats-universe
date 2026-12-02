@@ -234,6 +234,12 @@ func _process(delta: float) -> void:
 	# 每帧根据鼠标位置刷新悬停高亮，避免漏掉移动事件
 	if _dragging == null and not _ui.remove_dialog:
 		_update_hover(get_global_mouse_position())
+	# 删除按钮的可用状态：有悬停/选中的磁带且盒盖打开时亮起
+	var can_del: bool = _lid_open and not _busy and not _ui.remove_dialog \
+			and not _ui.checkout_dialog and (_hover != null or _sel != null)
+	if _ui.can_remove != can_del:
+		_ui.can_remove = can_del
+		_ui.queue_redraw()
 	# 线上排查用：把播放/锁/悬停状态定期写到 localStorage
 	if _dbg:
 		_dbg_t += delta
@@ -423,6 +429,13 @@ func _on_press(p: Vector2) -> void:
 			_ui.checkout_dialog = false
 			_ui.queue_redraw()
 			_toggle_lid()
+		return
+	# 信息卡下方的「删除磁带」按钮
+	if _in(p, Rect2(u + _ui.remove_btn_rect().position, _ui.remove_btn_rect().size)):
+		if _ui.can_remove and (_hover != null or _sel != null):
+			_request_remove(_hover if _hover != null else _sel)
+		else:
+			_sfx("beep")
 		return
 	if _in(p, Rect2(508, 14, 46, 15)):
 		_sfx_on = not _sfx_on

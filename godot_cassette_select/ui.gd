@@ -28,12 +28,17 @@ var remove_dialog := false      # 删除磁带确认面板
 var remove_name := "---"        # 待删除磁带名称（由 main 写入）
 var flash_btn := -1             # 走带键按下反馈：-1 = 无
 var flash_t := 0.0
+var can_remove := false         # 当前是否有可删除的磁带（由 main 写入）
 var _t := 0.0
 var _lvl := [0.55, 0.45]
+
+# 信息卡下方的「删除磁带」按钮（明确可见、可点击）
+const REMOVE_BTN := Rect2(370, 310, 246, 24)
 
 func _draw() -> void:
 	_preview()
 	_card()
+	_remove_button()
 	if checkout_dialog:
 		_checkout_dialog()
 	if remove_dialog:
@@ -437,6 +442,29 @@ func _card() -> void:
 			_rect(bx + i * segw, by, segw - 1.0, 3, Shared.C_VAL if i < filled else Color("c9c2ab"))
 		if load_bar < 1.0:
 			_text("READING DRIVE A:\\", px + 10, py + 98, 1, Shared.C_INK)
+
+# ---------------- 删除按钮（常驻可见） ----------------
+func remove_btn_rect() -> Rect2:
+	return REMOVE_BTN
+
+func _remove_button() -> void:
+	var r := REMOVE_BTN
+	var on := can_remove
+	var fill := Color("7a2f31") if on else Color("20242b")
+	_rect(r.position.x, r.position.y, r.size.x, r.size.y, fill)
+	_frame(r.position.x, r.position.y, r.size.x, r.size.y, Color("2a0f10") if on else Shared.C_LINE)
+	_rect(r.position.x + 1, r.position.y + 1, r.size.x - 2, 1, Color("b25a5c") if on else Color("2c313b"))
+	# 像素垃圾桶图标
+	var ix := r.position.x + 22.0
+	var iy := r.position.y + 8.0
+	var ic := Shared.C_WHITE if on else Shared.C_MUTED2
+	_rect(ix - 6, iy, 13, 2, ic)
+	_rect(ix - 2, iy - 2, 5, 2, ic)
+	_rect(ix - 5, iy + 3, 11, 2, ic)
+	_rect(ix - 5, iy + 6, 11, 9, ic)
+	_rect(ix - 2, iy + 8, 1, 5, fill)
+	_rect(ix + 2, iy + 8, 1, 5, fill)
+	_text("REMOVE TAPE", r.position.x + 42, r.position.y + 10, 2, Shared.C_WHITE if on else Shared.C_MUTED2, 1)
 
 # ---------------- 删除确认 ----------------
 func _remove_dialog() -> void:
