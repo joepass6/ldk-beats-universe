@@ -1,0 +1,1972 @@
+﻿/* ========================================
+   🎨 LDK 编曲宇宙 - 主脚本
+   ======================================== */
+
+// ===== 1. 迷幻粒子背景 =====
+(function initParticles() {
+  const canvas = document.getElementById('particleCanvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  let mouse = { x: null, y: null, radius: 150 };
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('mousemove', e => {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+  });
+
+  class Particle {
+    constructor() { this.reset(); }
+    reset() {
+      this.x = Math.random() * canvas.width;
+      this.y = Math.random() * canvas.height;
+      this.size = Math.random() * 2 + 0.5;
+      this.speedX = (Math.random() - 0.5) * 0.6;
+      this.speedY = (Math.random() - 0.5) * 0.6;
+      const hues = [270, 180, 300, 160, 200];
+      this.hue = hues[Math.floor(Math.random() * hues.length)];
+      this.alpha = Math.random() * 0.6 + 0.2;
+    }
+    update() {
+      this.x += this.speedX;
+      this.y += this.speedY;
+      // 鼠标吸引
+      if (mouse.x !== null) {
+        const dx = mouse.x - this.x;
+        const dy = mouse.y - this.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < mouse.radius) {
+          const force = (mouse.radius - dist) / mouse.radius;
+          this.x -= dx * force * 0.02;
+          this.y -= dy * force * 0.02;
+        }
+      }
+      if (this.x < 0 || this.x > canvas.width) this.speedX *= -1;
+      if (this.y < 0 || this.y > canvas.height) this.speedY *= -1;
+    }
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.hue}, 80%, 70%, ${this.alpha})`;
+      ctx.fill();
+    }
+  }
+
+  // 生成粒子
+  const count = Math.min(120, Math.floor(canvas.width * canvas.height / 15000));
+  for (let i = 0; i < count; i++) particles.push(new Particle());
+
+  function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach(p => { p.update(); p.draw(); });
+    // 连线
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 120) {
+          ctx.beginPath();
+          ctx.strokeStyle = `hsla(${(particles[i].hue + particles[j].hue) / 2}, 70%, 65%, ${(1 - dist/120) * 0.15})`;
+          ctx.lineWidth = 0.5;
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+  animate();
+})();
+
+
+// ===== 2. 数据管理 =====
+const LS_KEY = 'ldk_music_data_v1';
+let musicLibrary = [];
+
+// 内置示例曲目（使用可在线播放的公开音频）
+const DEMO_TRACKS = [
+  {
+    id: 'demo-bossa',
+    title: 'Bossa Nova 休闲 放松',
+    author: 'Alan Silvestri',
+    album: '试听磁带',
+    category: '风格',
+    subCategory: 'Bossa Nova',
+    tags: ['Bossa Nova', '休闲', '放松'],
+    description: 'Bossa Nova 的轻快律动配上松弛的和声，像午后海边的一杯冷饮。',
+    color: 'sunset',
+    audioUrl: 'audio/bossa-nova-alan-silvestri.mp3',
+    duration: '1:38',
+    isDemo: true
+  },
+  {
+    id: 'demo-yeha',
+    title: '夜海琴踪',
+    author: '佚名',
+    album: '试听磁带',
+    category: '情绪',
+    subCategory: '夜海钢琴',
+    tags: ['钢琴', '夜海', '纯音乐'],
+    description: '夜色漫过海面，琴声循着浪线一路远去。',
+    color: 'ocean',
+    audioUrl: 'audio/yehai-qinzong.wav',
+    duration: '3:44',
+    isDemo: true
+  },
+  {
+    id: 'demo-1',
+    title: '午后新闻',
+    author: 'LDK',
+    album: '独立单曲',
+    category: '情绪',
+    subCategory: '放松场景钢琴主旋律',
+    tags: ['钢琴', 'lofi', '放松'],
+    description: '午后慵懒的阳光洒在窗台上，收音机里传来熟悉的新闻播报声，这就是最惬意的下午茶时光。',
+    color: 'aurora',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/03/15/audio_1f1a2f6a7e.mp3',
+    duration: '2:34',
+    isDemo: true
+  },
+  {
+    id: 'demo-2',
+    title: '未来飞船引擎前',
+    author: 'LDK',
+    album: '场景配乐 Vol.1',
+    category: '场景',
+    subCategory: '未来场景',
+    tags: ['合成器', '科幻', '电子'],
+    description: '站在巨大的飞船引擎前，感受离子推进器的低鸣与脉动。',
+    color: 'ocean',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/08/23/audio_d16737dc28.mp3',
+    duration: '3:12',
+    isDemo: true
+  },
+  {
+    id: 'demo-3',
+    title: '午夜 EMO 卧室',
+    author: 'LDK',
+    album: '深夜独白',
+    category: '场景',
+    subCategory: '卧室场景',
+    tags: ['ambient', '深夜', 'emo'],
+    description: '凌晨三点，只有手机屏幕的微光陪伴着失眠的你。',
+    color: 'night',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2021/11/25/audio_904e27f6e3.mp3',
+    duration: '4:05',
+    isDemo: true
+  },
+  {
+    id: 'demo-4',
+    title: '黑墙爵影',
+    author: 'LDK',
+    album: '民乐+Jazz 合辑',
+    category: '风格',
+    subCategory: '民乐/戏曲+Jazz',
+    tags: ['京剧', '爵士', '融合'],
+    description: '京剧唱腔遇上爵士和声，红墙之下，古今交织。',
+    color: 'cosmic',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3',
+    duration: '3:45',
+    isDemo: true
+  },
+  {
+    id: 'demo-5',
+    title: '沙漠商队',
+    author: 'LDK',
+    album: '地理配乐',
+    category: '场景',
+    subCategory: '沙漠场景',
+    tags: ['中东', '世界音乐', '沙漠'],
+    description: '骆驼铃声在沙丘间回荡，远方绿洲若隐若现。',
+    color: 'sunset',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/10/18/audio_31c2159d4a.mp3',
+    duration: '2:58',
+    isDemo: true
+  },
+  {
+    id: 'demo-6',
+    title: '热血战斗 BGM',
+    author: 'LDK',
+    album: '情绪分类',
+    category: '情绪',
+    subCategory: '热血场景',
+    tags: ['摇滚', '战斗', '燃'],
+    description: '心跳加速，肾上腺素飙升，这场战斗只能赢不能输！',
+    color: 'fire',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/03/10/audio_377111d657.mp3',
+    duration: '2:20',
+    isDemo: true
+  },
+  {
+    id: 'demo-7',
+    title: '热带雨林探险',
+    author: 'LDK',
+    album: '自然地理',
+    category: '场景',
+    subCategory: '森林场景',
+    tags: ['自然', 'ambient', '雨林'],
+    description: '潮湿的空气、鸟叫虫鸣、神秘的原始森林深处...',
+    color: 'forest',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/06/07/audio_a5b6f7e7c1.mp3',
+    duration: '3:30',
+    isDemo: true
+  },
+  {
+    id: 'demo-8',
+    title: 'Synthwave 午夜霓虹',
+    author: 'LDK',
+    album: '合成器浪潮',
+    category: '风格',
+    subCategory: 'Synthwave',
+    tags: ['80s', '合成器', 'retro'],
+    description: '1987 年的洛杉矶夜色，霓虹灯倒映在湿润的街道上。',
+    color: 'retro',
+    audioUrl: 'https://cdn.pixabay.com/download/audio/2022/08/04/audio_2dde668ca0.mp3',
+    duration: '3:18',
+    isDemo: true
+  }
+];
+
+// 曲风分类体系
+const SUBCATEGORIES = {
+  '风格': ['Blues蓝调', 'Jazz爵士', 'Soul灵魂', 'Classical古典', 'Punk朋克', 'Funk放克', 'Metal金属', 'Pop流行', 'Lofi复古洛菲', 'Synthwave合成器浪潮', '前卫摇滚', '独立音乐', '民乐+Jazz'],
+  '场景': ['沙漠场景', '未来场景', '牧场农场', '黑帮场景', '卧室场景', '中世纪酒馆', '下水道场景', '中式场景', '图书馆场景', '森林场景', '宇宙场景', '海洋场景', '城堡场景', '都市下水道'],
+  '情绪': ['热血场景', '悬疑场景', '喜剧场景', '恋爱场景', '反转场景', '充满希望', '恐惧场景', '愤怒场景', '悲伤场景', '放松场景'],
+  '地理': ['东亚音乐', '东南亚音乐', '南亚音乐', '西亚音乐', '北欧音乐', '南欧音乐', '西欧音乐', '东欧音乐', '美洲音乐', '非洲音乐', '大洋洲音乐'],
+  '功能': ['一般背景', '人物对话', '开始界面', '结束界面', '失败界面', '功能菜单', '过场动画', '胜利界面', '战斗场景'],
+  '季节': ['春季音乐', '夏季音乐', '秋季音乐', '冬季音乐'],
+  '实验': ['实验性音乐', '民乐+戏曲+Jazz', '重型乐队', '民族说唱']
+};
+
+function loadLibrary() {
+  try {
+    const saved = localStorage.getItem(LS_KEY);
+    const custom = saved ? JSON.parse(saved) : [];
+    musicLibrary = [...DEMO_TRACKS, ...custom];
+  } catch (e) {
+    musicLibrary = [...DEMO_TRACKS];
+  }
+  // 刷新后旧的 blob URL 已失效，清掉等播放时从 IndexedDB 还原
+  musicLibrary.forEach(t => {
+    if (t.audioUrl && String(t.audioUrl).startsWith('blob:')) t.audioUrl = '';
+  });
+}
+function saveLibrary() {
+  const custom = musicLibrary.filter(t => !t.isDemo).map(t => {
+    const copy = Object.assign({}, t);
+    // blob URL 只在本次会话有效，音频本体存在 IndexedDB 里
+    if (copy.hasAudio) delete copy.audioUrl;
+    return copy;
+  });
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(custom));
+  } catch (e) {
+    console.warn('保存曲目失败（localStorage 空间可能不足）', e);
+  }
+}
+
+// 自定义音频用 IndexedDB 存 Blob（localStorage 放不下大文件）
+const AUDIO_DB = 'ldk_audio_v1';
+const AUDIO_STORE = 'files';
+
+function openAudioDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
+    const req = indexedDB.open(AUDIO_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(AUDIO_STORE)) db.createObjectStore(AUDIO_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveAudioBlob(id, blob) {
+  const db = await openAudioDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, 'readwrite');
+    tx.objectStore(AUDIO_STORE).put(blob, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+async function loadAudioBlob(id) {
+  const db = await openAudioDB();
+  const blob = await new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, 'readonly');
+    const req = tx.objectStore(AUDIO_STORE).get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+  db.close();
+  return blob;
+}
+
+// 取可播放地址：站内音频直接用，工坊上传的从 IndexedDB 还原
+async function ensureAudioUrl(track) {
+  if (!track) return '';
+  if (track.audioUrl && !track.audioUrl.startsWith('blob:')) return track.audioUrl;
+  if (track.audioUrl && track.audioUrl.startsWith('blob:')) return track.audioUrl;
+  if (!track.hasAudio) return '';
+  try {
+    const blob = await loadAudioBlob(track.id);
+    if (blob) track.audioUrl = URL.createObjectURL(blob);
+  } catch (e) {
+    console.warn('读取音频失败', e);
+  }
+  return track.audioUrl || '';
+}
+
+// 轻提示
+function toast(msg) {
+  let el = document.getElementById('ldkToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'ldkToast';
+    el.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9500;'
+      + 'padding:10px 18px;background:#121316;color:#f2d9a2;border:2px solid #0b0c0e;border-radius:6px;'
+      + 'font-family:"Noto Sans SC",sans-serif;font-size:13px;font-weight:700;letter-spacing:1px;'
+      + 'box-shadow:0 4px 0 rgba(0,0,0,.6);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.opacity = '1';
+  el.style.transform = 'translate(-50%,-6px)';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translate(-50%,0)';
+  }, 2200);
+}
+
+// 颜色主题
+const COLORS = {
+  cosmic: 'linear-gradient(135deg, #667eea, #764ba2)',
+  sunset: 'linear-gradient(135deg, #f093fb, #f5576c)',
+  ocean: 'linear-gradient(135deg, #4facfe, #00f2fe)',
+  forest: 'linear-gradient(135deg, #43e97b, #38f9d7)',
+  fire: 'linear-gradient(135deg, #fa709a, #fee140)',
+  night: 'linear-gradient(135deg, #0c3483, #a2b6df)',
+  retro: 'linear-gradient(135deg, #ff9a9e, #fad0c4)',
+  aurora: 'linear-gradient(135deg, #a18cd1, #fbc2eb)'
+};
+
+
+// 磁带货架外观（沿用磁带工坊的外壳 / 标签纸 / 色条配色）
+const TAPE_SKINS = [
+  { shell: '#e13a9c', label: '#f6eaf2', band: '#241a22', ink: '#2b0f20', reel: '#efe5cf' },
+  { shell: '#d9d3bb', label: '#f5f0e3', band: '#e8832d', ink: '#2b2418', reel: '#efe6d2' },
+  { shell: '#d63b2b', label: '#f7f1e2', band: '#17110f', ink: '#1d1210', reel: '#f0e6d2' },
+  { shell: '#8c3fc6', label: '#f0c63c', band: '#f0c63c', ink: '#241033', reel: '#f5efe2' },
+  { shell: '#3f8f43', label: '#efe9d8', band: '#efe9d8', ink: '#1d2a1a', reel: '#e7e0cd' },
+  { shell: '#2f56c8', label: '#f0c63c', band: '#f0c63c', ink: '#101a3c', reel: '#f5d24a' },
+  { shell: '#3c3c40', label: '#e9e5da', band: '#232327', ink: '#121214', reel: '#d8d3c6' },
+  { shell: '#e2575a', label: '#f7f4ec', band: '#f7f4ec', ink: '#3a1416', reel: '#f7f4ec' },
+  { shell: '#e79a2e', label: '#f3ecd9', band: '#d9532b', ink: '#2e1c0a', reel: '#f3ecd9' },
+  { shell: '#ccd1d3', label: '#f4f4f2', band: '#b6bdc0', ink: '#2f3438', reel: '#eceae4' },
+  { shell: '#1f9c8f', label: '#f0c63c', band: '#efc63a', ink: '#0d2a26', reel: '#f0c63c' }
+];
+
+
+// ===== 3. 状态 & 渲染 =====
+let state = {
+  activeCat: '全部',
+  activeSub: null,
+  search: '',
+  currentTracks: [],
+  playingIndex: -1
+};
+
+function getCatIcon(cat) {
+  const map = { '全部': '🌟', '风格': '🎸', '场景': '🎬', '情绪': '💫', '地理': '🌍', '功能': '🎮', '季节': '🌸', '实验': '🧪' };
+  return map[cat] || '🎵';
+}
+
+function filterTracks() {
+  let tracks = [...musicLibrary];
+  if (state.activeCat !== '全部') {
+    tracks = tracks.filter(t => t.category === state.activeCat);
+  }
+  if (state.activeSub) {
+    tracks = tracks.filter(t =>
+      (t.subCategory || '').includes(state.activeSub) ||
+      (t.tags || []).some(tag => tag.includes(state.activeSub))
+    );
+  }
+  if (state.search) {
+    const q = state.search.toLowerCase();
+    tracks = tracks.filter(t =>
+      t.title.toLowerCase().includes(q) ||
+      (t.author || '').toLowerCase().includes(q) ||
+      (t.tags || []).some(tag => tag.toLowerCase().includes(q)) ||
+      (t.album || '').toLowerCase().includes(q) ||
+      (t.description || '').toLowerCase().includes(q)
+    );
+  }
+  return tracks;
+}
+
+// 编曲库分类顺序（抽屉排列顺序）
+const SHELF_CATS = ['风格', '场景', '情绪', '地理', '功能', '季节', '实验'];
+// 记住哪些抽屉是展开的；搜索时强制全开
+const openDrawers = new Set(SHELF_CATS);
+
+function shelfTapeHTML(t, i) {
+  const skin = t.skin || TAPE_SKINS[i % TAPE_SKINS.length];
+  const isPlaying = state.playingIndex >= 0 &&
+    state.currentTracks[state.playingIndex] &&
+    state.currentTracks[state.playingIndex].id === t.id;
+  const labelStyle = t.doodle
+    ? ` style="background-image:url(${t.doodle});background-size:100% 100%;background-repeat:no-repeat"`
+    : '';
+  return `
+    <div class="shelf-cell">
+      <div class="shelf-tape ${isPlaying ? 'playing' : ''}" data-idx="${i}"
+           style="--shell:${skin.shell};--label:${skin.label};--band:${skin.band};--ink:${skin.ink};--reel:${skin.reel}">
+        <span class="st-screw tl"></span><span class="st-screw tr"></span>
+        <span class="st-screw bl"></span><span class="st-screw br"></span>
+        <div class="st-label"${labelStyle}>
+          <div class="st-title">${escapeHTML(t.title)}</div>
+          <div class="st-meta">${escapeHTML(t.author || '佚名')}${t.duration ? ' · ' + t.duration : ''}</div>
+        </div>
+        <div class="st-window">
+          <span class="st-reel"></span>
+          <span class="st-reel"></span>
+        </div>
+        <div class="st-band"></div>
+      </div>
+    </div>
+  `;
+}
+
+// 按编曲库分类把磁带装进各自的抽屉
+function shelfDrawersHTML(list) {
+  const groups = new Map();
+  list.forEach((t, i) => {
+    const cat = (t.category && t.category !== '全部') ? t.category : '未分类';
+    if (!groups.has(cat)) groups.set(cat, []);
+    groups.get(cat).push({ t, i });
+  });
+
+  const order = SHELF_CATS.filter(c => groups.has(c));
+  groups.forEach((_, c) => { if (order.indexOf(c) < 0) order.push(c); });
+
+  return order.map(cat => {
+    const items = groups.get(cat);
+    const open = !!state.search || openDrawers.has(cat);
+    return `
+      <section class="drawer ${open ? 'open' : ''}" data-cat="${escapeHTML(cat)}">
+        <button type="button" class="drawer-head" data-cat="${escapeHTML(cat)}" aria-expanded="${open}">
+          <span class="drawer-pull"></span>
+          <span class="drawer-ico">${getCatIcon(cat)}</span>
+          <span class="drawer-name">${escapeHTML(cat)}</span>
+          <span class="drawer-line"></span>
+          <span class="drawer-count">${items.length} 盘</span>
+          <span class="drawer-caret">${open ? '▾' : '▸'}</span>
+        </button>
+        <div class="drawer-body">
+          <div class="drawer-shelf">${items.map(({ t, i }) => shelfTapeHTML(t, i)).join('')}</div>
+        </div>
+      </section>
+    `;
+  }).join('');
+}
+
+function render() {
+  state.currentTracks = filterTracks();
+
+  const shelf = document.getElementById('shelf');
+  if (!shelf) return;
+  const empty = document.getElementById('emptyState');
+  const countEl = document.getElementById('shelfCount');
+
+  if (countEl) countEl.textContent = state.currentTracks.length + ' 盘磁带';
+
+  if (state.currentTracks.length === 0) {
+    shelf.innerHTML = '';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+
+  shelf.innerHTML = shelfDrawersHTML(state.currentTracks);
+
+  shelf.querySelectorAll('.shelf-tape').forEach(el => {
+    el.onclick = () => openDetail(state.currentTracks[parseInt(el.dataset.idx, 10)]);
+  });
+  shelf.querySelectorAll('.drawer-head').forEach(head => {
+    head.onclick = () => {
+      const cat = head.dataset.cat;
+      if (openDrawers.has(cat)) openDrawers.delete(cat); else openDrawers.add(cat);
+      render();
+    };
+  });
+}
+
+function escapeHTML(s) {
+  if (!s) return '';
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+
+// ===== 4. 弹窗管理 =====
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+document.querySelectorAll('[data-close]').forEach(btn => {
+  btn.onclick = () => closeModal(btn.dataset.close);
+});
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) overlay.classList.remove('active');
+  });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+  }
+});
+
+document.getElementById('aboutBtn')?.addEventListener('click', () => openModal('aboutModal'));
+
+
+// ===== 5. 搜索 =====
+document.getElementById('searchInput').addEventListener('input', e => {
+  state.search = e.target.value.trim();
+  render();
+});
+
+
+// ===== 6. 分类切换（旧分类栏已移除，保留空值保护） =====
+const categoryNavEl = document.getElementById('categoryNav');
+if (categoryNavEl) {
+  categoryNavEl.addEventListener('click', e => {
+    const btn = e.target.closest('.cat-btn');
+    if (!btn) return;
+    state.activeCat = btn.dataset.cat;
+    state.activeSub = null;
+    render();
+  });
+}
+
+
+// ===== 7. 上传功能 =====
+const dropZone = document.getElementById('dropZone');
+const upFileInput = document.getElementById('upFile');
+let selectedFile = null;
+
+dropZone.addEventListener('click', () => upFileInput.click());
+upFileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('drag'); }));
+dropZone.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+function handleFile(file) {
+  if (!file || !file.type.startsWith('audio/')) {
+    alert('请选择音频文件！'); return;
+  }
+  selectedFile = file;
+  document.getElementById('filePreview').classList.add('active');
+  document.getElementById('filePreview').innerHTML = `✅ 已选择：<strong>${file.name}</strong> (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+}
+
+let selectedColor = 'aurora';
+document.querySelectorAll('.color-opt').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.color-opt').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedColor = btn.dataset.color;
+  };
+});
+
+document.getElementById('uploadForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!selectedFile) { alert('请选择音频文件！'); return; }
+
+  // 生成 Blob URL
+  const audioUrl = URL.createObjectURL(selectedFile);
+
+  const track = {
+    id: 'custom-' + Date.now(),
+    title: document.getElementById('upTitle').value.trim(),
+    author: document.getElementById('upAuthor').value.trim() || '佚名',
+    album: document.getElementById('upAlbum').value.trim(),
+    category: document.getElementById('upCat').value,
+    subCategory: document.getElementById('upSubCat').value.trim(),
+    tags: document.getElementById('upTags').value.split(',').map(s => s.trim()).filter(Boolean),
+    description: document.getElementById('upDesc').value.trim(),
+    color: selectedColor,
+    audioUrl: audioUrl,
+    fileName: selectedFile.name,
+    fileSize: selectedFile.size,
+    isDemo: false,
+    createdAt: Date.now()
+  };
+
+  musicLibrary.unshift(track);
+  saveLibrary();
+  render();
+  closeModal('uploadModal');
+
+  // 重置表单
+  document.getElementById('uploadForm').reset();
+  document.getElementById('filePreview').classList.remove('active');
+  selectedFile = null;
+  selectedColor = 'aurora';
+  document.querySelectorAll('.color-opt').forEach(b => b.classList.toggle('active', b.dataset.color === 'aurora'));
+
+  // 自动打开详情
+  openDetail(track);
+});
+
+
+// ===== 8. 详情弹窗 =====
+// 磁带盒数据（与 cassette/index.html 里的 Godot 磁带盒共享同一份 localStorage）
+const TAPE_BOX_KEY = 'ldk_tape_box_v1';
+const TAPE_BOX_MAX = 12;
+
+function readTapeBox() {
+  try {
+    const list = JSON.parse(localStorage.getItem(TAPE_BOX_KEY) || '[]');
+    if (!Array.isArray(list)) return [];
+    // 同源音频统一存成站内路径，换端口/域名后仍能播
+    list.forEach(t => {
+      if (t && typeof t.audio === 'string' && t.audio.startsWith(location.origin + '/')) {
+        t.audio = t.audio.slice(location.origin.length);
+      }
+    });
+    return list;
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeTapeBox(list) {
+  localStorage.setItem(TAPE_BOX_KEY, JSON.stringify(list.slice(0, TAPE_BOX_MAX)));
+  // 通知已启动的 Godot 重新读取盒子数据（Godot 只随页面启动一次，不随标签重建）
+  localStorage.setItem('ldk_box_rev', String(Date.now()));
+}
+
+function trackMinutes(track) {
+  const t = String(track.duration || '');
+  const m = t.match(/^(\d+):(\d+)$/);
+  if (!m) return '';
+  return Math.max(1, Math.round((Number(m[1]) * 60 + Number(m[2])) / 60)) + ' MIN';
+}
+
+function tapePresetFor(id) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return (h % 6) + 1;   // 1..6 对应磁带工坊六套配色
+}
+
+// 工坊「上架」：把当前这盘磁带写进编曲库（元数据进 localStorage，音频进 IndexedDB）
+window.__publishStudioTrack = async function (track, file) {
+  let savedAudio = false;
+  if (file) {
+    try {
+      await saveAudioBlob(track.id, file);
+      track.audioUrl = URL.createObjectURL(file);
+      savedAudio = true;
+    } catch (e) {
+      console.warn('音频持久化失败', e);
+    }
+  }
+  musicLibrary.unshift(track);
+  saveLibrary();
+
+  // 清空筛选并切到编曲库，让新磁带立刻出现在货架上
+  state.search = '';
+  state.activeCat = '全部';
+  state.activeSub = null;
+  const si = document.getElementById('searchInput');
+  if (si) si.value = '';
+  const tab = document.querySelector('.view-tab[data-view="library"]');
+  if (tab) tab.click();
+  render();
+
+  toast(file && !savedAudio
+    ? '已上架（音频仅本次会话可播）'
+    : '已上架：' + track.title);
+  return true;
+};
+
+// 把一首编曲写进磁带盒；默认直接切到磁带盒视图
+function addToTapeBox(track, opts) {
+  const list = readTapeBox();
+  if (!list.some(t => t.id === track.id)) {
+    if (list.length >= TAPE_BOX_MAX) {
+      alert('磁带盒已满（最多 12 盘）');
+      return false;
+    }
+    const idx = state.currentTracks.findIndex(t => t.id === track.id);
+    const skin = track.skin || TAPE_SKINS[(idx < 0 ? 0 : idx) % TAPE_SKINS.length];
+    list.push({
+      id: track.id,
+      title: track.title || 'UNTITLED',
+      author: track.author || '佚名',
+      genre: track.subCategory || track.category || '',
+      length: trackMinutes(track),
+      audio: (function () {
+        const raw = track.audioUrl || '';
+        if (!raw || raw.startsWith('blob:') || raw.startsWith('data:')) return raw;
+        const abs = new URL(raw, location.href);
+        // 站内音频存路径（换端口/域名仍可播），外链存完整地址
+        return abs.origin === location.origin ? abs.pathname : abs.href;
+      })(),
+      preset: tapePresetFor(track.id || track.title || 'x'),
+      // 让 Godot 磁带盒显示和货架/工坊完全一致的配色
+      colors: {
+        shell: skin.shell, label: skin.label,
+        band: skin.band, ink: skin.ink, reel: skin.reel
+      }
+    });
+    writeTapeBox(list);
+  }
+  if (!opts || !opts.deferSwitch) gotoCassetteBox();
+  return true;
+}
+
+// 切到磁带盒视图。Godot 只在整站首次加载时启动一次，切标签不重建 iframe
+function gotoCassetteBox() {
+  const tab = document.querySelector('.view-tab[data-view="tape"]');
+  if (tab) tab.click();
+  // 每次进磁带盒都让 Godot 重读一次盒子数据（幂等），
+  // 防止上次写入时它正处于装带/拖拽动画而错过刷新
+  localStorage.setItem('ldk_box_rev', String(Date.now()));
+}
+
+// 首次启动 Godot 时的像素风加载提示
+(function initGodotBoot() {
+  const boot = document.getElementById('godotBoot');
+  const frame = document.getElementById('cassetteGame');
+  if (!boot || !frame) return;
+  let done = false;
+  const hide = () => {
+    if (done) return;
+    done = true;
+    boot.classList.add('hide');
+    setTimeout(() => boot.remove(), 520);
+  };
+  frame.addEventListener('load', () => setTimeout(hide, 700));
+  try {
+    if (frame.contentDocument && frame.contentDocument.readyState === 'complete') {
+      setTimeout(hide, 700);
+    }
+  } catch (e) { /* 跨域时忽略 */ }
+  setTimeout(hide, 30000); // 兜底，避免提示一直挡着
+})();
+
+// ---------- 「放入磁带盒」过场动画 ----------
+let tapeInsertBusy = false;
+
+function insertTapeWithAnimation(track) {
+  if (tapeInsertBusy) return false;
+  if (!addToTapeBox(track, { deferSwitch: true })) return false;
+  closeModal('detailModal');
+  tapeInsertBusy = true;
+  playTapeInsert(track);
+  return true;
+}
+
+async function playTapeInsert(track) {
+  const overlay = document.getElementById('tapeInsertOverlay');
+  const tape = document.getElementById('tiTape');
+  const lid = document.getElementById('tiLid');
+  const caption = document.getElementById('tiCaption');
+  const stage = overlay && overlay.querySelector('.ti-stage');
+  const box = overlay && overlay.querySelector('.ti-box');
+
+  if (!overlay || !tape || !lid || !stage || !box) {
+    tapeInsertBusy = false;
+    gotoCassetteBox();
+    return;
+  }
+
+  const idx = state.currentTracks.findIndex(t => t.id === track.id);
+  const skin = track.skin || TAPE_SKINS[(idx < 0 ? 0 : idx) % TAPE_SKINS.length];
+  tape.style.setProperty('--shell', skin.shell);
+  tape.style.setProperty('--label', skin.label);
+  tape.style.setProperty('--band', skin.band);
+  tape.style.setProperty('--ink', skin.ink);
+  tape.style.setProperty('--reel', skin.reel);
+  const labelEl = tape.querySelector('.st-label');
+  if (labelEl) {
+    if (track.doodle) {
+      labelEl.style.backgroundImage = `url(${track.doodle})`;
+      labelEl.style.backgroundSize = '100% 100%';
+      labelEl.style.backgroundRepeat = 'no-repeat';
+    } else {
+      labelEl.style.backgroundImage = '';
+    }
+  }
+  const titleEl = tape.querySelector('.st-title');
+  const metaEl = tape.querySelector('.st-meta');
+  if (titleEl) titleEl.textContent = track.title || 'UNTITLED';
+  if (metaEl) metaEl.textContent = (track.author || '佚名') + (track.duration ? ' · ' + track.duration : '');
+
+  const scale = Math.max(0.52, Math.min(1.25,
+    (window.innerWidth - 48) / 520,
+    (window.innerHeight - 160) / 420
+  ));
+  stage.style.transform = 'scale(' + scale + ')';
+
+  tape.getAnimations().forEach(a => a.cancel());
+  lid.getAnimations().forEach(a => a.cancel());
+  box.getAnimations().forEach(a => a.cancel());
+  tape.style.opacity = '0';
+  lid.style.opacity = '0';
+  if (caption) caption.textContent = '正在放入磁带盒…';
+
+  overlay.classList.add('show');
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+  try {
+    await box.animate([
+      { transform: 'translateY(22px) scale(.95)', opacity: 0 },
+      { transform: 'translateY(0) scale(1)', opacity: 1 }
+    ], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }).finished;
+
+    await tape.animate([
+      { opacity: 0 },
+      { opacity: 1 }
+    ], { duration: 180, easing: 'ease-out', fill: 'both' }).finished;
+
+    // 从右前方横向滑入
+    await tape.animate([
+      { transform: 'translate(300px, -34px) rotate(6deg) scale(1.04)', offset: 0 },
+      { transform: 'translate(70px, -32px) rotate(1.5deg) scale(1.01)', offset: 0.7 },
+      { transform: 'translate(24px, -30px) rotate(0deg) scale(1)', offset: 1 }
+    ], { duration: 780, easing: 'cubic-bezier(.25,.7,.2,1)', fill: 'both' }).finished;
+
+    // 落进盒内
+    await tape.animate([
+      { transform: 'translate(24px, -30px) rotate(0deg) scale(1)' },
+      { transform: 'translate(0px, 20px) rotate(0deg) scale(.9)' }
+    ], { duration: 320, easing: 'cubic-bezier(.35,0,.85,.4)', fill: 'both' }).finished;
+
+    box.animate([
+      { transform: 'translateY(0)' },
+      { transform: 'translateY(3px)' },
+      { transform: 'translateY(0)' }
+    ], { duration: 160, easing: 'ease-out' });
+
+    if (caption) caption.textContent = '合上盒盖…';
+    await lid.animate([
+      { opacity: 0, transform: 'translate(-36px, -96px)' },
+      { opacity: 1, transform: 'translate(0, 0)' }
+    ], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' }).finished;
+
+    if (caption) caption.textContent = '已放入磁带盒';
+    await new Promise(r => setTimeout(r, 240));
+  } finally {
+    gotoCassetteBox();
+    overlay.classList.remove('show');
+    tapeInsertBusy = false;
+    setTimeout(() => {
+      tape.style.opacity = '0';
+      lid.style.opacity = '0';
+    }, 360);
+  }
+}
+
+function openDetail(track) {
+  const modal = document.getElementById('detailModal');
+  const content = document.getElementById('detailContent');
+  const grad = COLORS[track.color] || COLORS.aurora;
+  const idx = state.currentTracks.findIndex(t => t.id === track.id);
+
+  content.innerHTML = `
+    <div class="modal-header">
+      <h2>🎵 曲目详情</h2>
+      <button class="close-btn" data-close="detailModal">×</button>
+    </div>
+    <div class="detail-hero" style="background: ${grad}">
+      <div class="detail-hero-icon">🎵</div>
+    </div>
+    <div class="detail-body">
+      <div class="detail-title">${escapeHTML(track.title)}</div>
+      <div class="detail-meta">
+        <span>🎤 ${escapeHTML(track.author || '佚名')}</span>
+        ${track.album ? `<span>💿 ${escapeHTML(track.album)}</span>` : ''}
+        <span>${getCatIcon(track.category)} ${track.category}</span>
+        ${track.subCategory ? `<span>📂 ${escapeHTML(track.subCategory)}</span>` : ''}
+        ${track.duration ? `<span>⏱ ${track.duration}</span>` : ''}
+      </div>
+      ${track.description ? `<div class="detail-desc">${escapeHTML(track.description)}</div>` : ''}
+      ${track.tags && track.tags.length > 0 ? `
+        <div class="detail-tags">
+          <h4>🎨 风格标签</h4>
+          <div class="card-tags">${track.tags.map(tag => `<span class="card-tag">${escapeHTML(tag)}</span>`).join('')}</div>
+        </div>
+      ` : ''}
+      <div class="detail-actions">
+        <button class="btn btn-play-big" id="detailPlayBtn">▶ 立即播放</button>
+        <button class="btn btn-download-big" id="detailTapeBtn">📼 放入磁带盒</button>
+        <button class="btn btn-download-big" id="detailDlBtn">⬇ 下载</button>
+      </div>
+    </div>
+  `;
+
+  content.querySelector('.close-btn').onclick = () => closeModal('detailModal');
+  content.querySelectorAll('.close-btn').forEach(b => b.onclick = () => closeModal('detailModal'));
+
+  document.getElementById('detailPlayBtn').onclick = () => {
+    playTrack(idx);
+    closeModal('detailModal');
+  };
+  document.getElementById('detailDlBtn').onclick = () => downloadTrack(track);
+  document.getElementById('detailTapeBtn').onclick = () => insertTapeWithAnimation(track);
+
+  openModal('detailModal');
+}
+
+
+// ===== 9. 播放器 =====
+const audio = document.getElementById('audioPlayer');
+const playerBar = document.getElementById('playerBar');
+let currentPlayingIdx = -1;
+let currentPlaylist = [];
+
+async function playTrack(idx) {
+  const tracks = state.currentTracks;
+  if (idx < 0 || idx >= tracks.length) return;
+  const track = tracks[idx];
+
+  // 设置播放列表（当前分类下的所有曲目）
+  if (state.playingIndex < 0) {
+    currentPlaylist = tracks;
+  }
+  currentPlayingIdx = idx;
+  state.playingIndex = idx;
+
+  const url = await ensureAudioUrl(track);
+  if (!url) {
+    toast('这盘磁带还没有可播放的音频');
+    return;
+  }
+  audio.src = url;
+  audio.play().catch(err => {
+    console.warn('自动播放失败：', err);
+  });
+
+  // 更新播放器 UI
+  updatePlayerUI(track);
+  playerBar.classList.add('active');
+  render();
+}
+
+function updatePlayerUI(track) {
+  const grad = COLORS[track.color] || COLORS.aurora;
+  document.getElementById('playerCover').style.background = grad;
+  document.getElementById('playerTitle').textContent = track.title;
+  document.getElementById('playerAuthor').textContent = track.author || '佚名';
+  document.title = `♪ ${track.title} - LDK 编曲宇宙`;
+}
+
+// 播放器事件
+audio.addEventListener('timeupdate', () => {
+  if (!audio.duration) return;
+  const pct = (audio.currentTime / audio.duration) * 100;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('currentTime').textContent = formatTime(audio.currentTime);
+});
+audio.addEventListener('loadedmetadata', () => {
+  document.getElementById('totalTime').textContent = formatTime(audio.duration);
+});
+audio.addEventListener('ended', () => {
+  // 自动下一首
+  const next = currentPlayingIdx + 1;
+  if (next < state.currentTracks.length) playTrack(next);
+});
+audio.addEventListener('play', () => {
+  document.getElementById('playBtn').textContent = '⏸';
+});
+audio.addEventListener('pause', () => {
+  document.getElementById('playBtn').textContent = '▶';
+});
+
+function formatTime(s) {
+  if (!s || isNaN(s)) return '0:00';
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return m + ':' + (sec < 10 ? '0' : '') + sec;
+}
+
+// 控件按钮
+document.getElementById('playBtn').onclick = () => {
+  if (!audio.src) { playTrack(0); return; }
+  if (audio.paused) audio.play(); else audio.pause();
+};
+document.getElementById('prevBtn').onclick = () => {
+  if (currentPlayingIdx > 0) playTrack(currentPlayingIdx - 1);
+};
+document.getElementById('nextBtn').onclick = () => {
+  if (currentPlayingIdx < state.currentTracks.length - 1) playTrack(currentPlayingIdx + 1);
+};
+document.getElementById('closePlayer').onclick = () => {
+  audio.pause(); audio.src = '';
+  playerBar.classList.remove('active');
+  state.playingIndex = -1;
+  document.title = '🎵 LDK 编曲宇宙 - 探索无限曲风';
+  render();
+};
+document.getElementById('progressBar').addEventListener('click', e => {
+  if (!audio.duration) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  audio.currentTime = pct * audio.duration;
+});
+document.getElementById('downloadBtn').onclick = () => {
+  if (state.playingIndex >= 0 && state.currentTracks[state.playingIndex]) {
+    downloadTrack(state.currentTracks[state.playingIndex]);
+  }
+};
+
+
+// ===== 10. 下载 =====
+async function downloadTrack(track) {
+  const url = await ensureAudioUrl(track);
+  if (!url) { toast('这盘磁带还没有可下载的音频'); return; }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (track.fileName || track.title + '.mp3');
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+
+// ===== 11. 键盘快捷键 =====
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+  switch (e.key) {
+    case ' ': e.preventDefault(); document.getElementById('playBtn').click(); break;
+    case 'ArrowRight': e.preventDefault(); document.getElementById('nextBtn').click(); break;
+    case 'ArrowLeft': e.preventDefault(); document.getElementById('prevBtn').click(); break;
+  }
+});
+
+
+// ===== 12. 初始化 =====
+loadLibrary();
+
+// 旧版磁带盒数据没有 colors，按货架顺序补上，保证盒内配色和货架一致
+function migrateTapeBoxColors() {
+  const list = readTapeBox();
+  let changed = false;
+  list.forEach(entry => {
+    if (entry.colors) return;
+    const idx = musicLibrary.findIndex(t => t.id === entry.id);
+    if (idx < 0) return;
+    const track = musicLibrary[idx];
+    const skin = track.skin || TAPE_SKINS[idx % TAPE_SKINS.length];
+    entry.colors = {
+      shell: skin.shell, label: skin.label,
+      band: skin.band, ink: skin.ink, reel: skin.reel
+    };
+    changed = true;
+  });
+  if (changed) writeTapeBox(list);
+}
+migrateTapeBoxColors();
+
+render();
+
+console.log('%c🎵 LDK 编曲宇宙 已启动','color:#a855f7;font-size:18px;font-weight:bold;');
+console.log('📂 内置示例曲目：', DEMO_TRACKS.length, '首');
+
+
+// ===== 13. 曲风树（分层参考 Discogs，独立于「编曲分类.docx」体系） =====
+(function initGenreTree() {
+  const treeEl = document.getElementById('genreTree');
+  if (!treeEl || typeof GENRE_TREE === 'undefined') return;
+
+  const galleryEl = document.getElementById('genreGallery');
+  const samplesEl = document.getElementById('genreSamples');
+  const emptyEl = document.getElementById('genreEmpty');
+  const welcomeEl = document.getElementById('genreWelcome');
+  const titleEl = document.getElementById('genreTitle');
+  const metaEl = document.getElementById('genreMeta');
+  const searchEl = document.getElementById('genreSearch');
+  const nodeCountEl = document.getElementById('genreNodeCount');
+
+  // expanded 存完整 path（如 "4-5-2"），每一层独立折叠
+  const expanded = new Set(['0']); // 默认展开第一个大类，避免整棵树全塌
+  let selection = null;
+  let searchQuery = '';
+  let currentMatches = [];
+
+  const norm = s => (s || '').toString().toLowerCase();
+
+  function keywordsOf(node) {
+    const list = [];
+    (function walk(n) {
+      if (n.zh) list.push(n.zh);
+      if (n.en && n.en.length >= 4) list.push(n.en);
+      (n.children || []).forEach(walk);
+    })(node);
+    return list;
+  }
+
+  function trackMatched(track, kws) {
+    const hay = norm([
+      track.title, track.subCategory, track.album,
+      track.description, (track.tags || []).join(' '), track.author
+    ].join(' '));
+    return kws.some(k => k && hay.includes(k));
+  }
+
+  function matchesFor(node) {
+    const kws = keywordsOf(node).map(norm);
+    return musicLibrary.filter(t => trackMatched(t, kws));
+  }
+
+  function countOf(node) {
+    const kws = keywordsOf(node).map(norm);
+    return musicLibrary.filter(t => trackMatched(t, kws)).length;
+  }
+
+  function isActive(path) {
+    return selection && selection.path === path;
+  }
+
+  // 从完整 path 向上逐层展开祖先（点击深层节点时自动展开整条路径）
+  function expandAncestors(path) {
+    const parts = path.split('-').map(Number);
+    for (let i = 1; i <= parts.length; i++) {
+      expanded.add(parts.slice(0, i).join('-'));
+    }
+  }
+
+  function getByPath(path) {
+    const parts = path.split('-').map(Number);
+    const fam = GENRE_TREE[parts[0]];
+    let node = fam, parent = fam;
+    if (parts.length > 1) {
+      parent = fam; node = fam.children[parts[1]];
+    }
+    if (parts.length > 2) {
+      parent = node; node = node.children[parts[2]];
+    }
+    if (parts.length > 3) {
+      parent = node; node = node.children[parts[3]];
+    }
+    return { fam, node, parent };
+  }
+
+  // 节点渲染：递归，统一结构（叶子/有 children 都输出 .tree-node + 可选 .tree-children）
+  // kind: 'family'（大类，带 icon）/ 'sub'（二级及以下）
+  function nodeHTML(node, path, depth, kind) {
+    const q = norm(searchQuery);
+    const hit = !q || norm(node.zh + ' ' + (node.en || '')).includes(q) ||
+      (node.children || []).some(child => {
+        const childName = norm(child.zh + ' ' + (child.en || ''));
+        return childName.includes(q) || (child.children || []).some(g => norm(g.zh + ' ' + (g.en || '')).includes(q));
+      });
+    if (!hit) return '';
+
+    const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+    const open = !!q || expanded.has(path);
+    const cnt = countOf(node);
+    const activeCls = isActive(path) ? ' active' : '';
+    const kindCls = kind === 'family' ? ' kind-family' : ' kind-sub';
+    const hasCls = hasChildren ? ' has-children' : '';
+    const openCls = hasChildren && open ? ' open' : '';
+
+    let head = `<button class="tree-node${kindCls}${hasCls}${openCls}${activeCls}" data-path="${path}" data-has-children="${hasChildren ? '1' : '0'}">`;
+    if (hasChildren) head += `<span class="tree-caret">▶</span>`;
+    else head += `<span class="tree-caret tree-caret-empty"></span>`;
+    if (kind === 'family') head += `<span class="tree-family-icon">${node.icon || '🎵'}</span>`;
+    head += `<span class="tree-node-label">${escapeHTML(node.zh)}</span>`;
+    if (node.en) head += `<span class="tree-node-en">${escapeHTML(node.en)}</span>`;
+    head += `<span class="tree-node-count${cnt ? ' has' : ''}">${cnt}</span>`;
+    head += `</button>`;
+
+    let childrenHTML = '';
+    if (hasChildren && open) {
+      childrenHTML = `<div class="tree-children${kind === 'family' ? ' tree-children-family' : ''}" data-path="${path}">`;
+      node.children.forEach((child, idx) => {
+        childrenHTML += nodeHTML(child, `${path}-${idx}`, depth + 1, 'sub');
+      });
+      childrenHTML += `</div>`;
+    }
+
+    return `<div class="tree-node-wrap depth-${depth}">${head}${childrenHTML}</div>`;
+  }
+
+  function renderTree() {
+    const q = norm(searchQuery);
+    let html = '';
+    let anyRendered = false;
+    GENRE_TREE.forEach((fam, fi) => {
+      const famPath = String(fi);
+      // 大类本身的匹配（用于决定整个 family 是否渲染，避免搜索时出现空壳）
+      const famHit = !q || norm(fam.zh + ' ' + (fam.en || '')).includes(q) ||
+        (fam.children || []).some(c =>
+          norm(c.zh + ' ' + (c.en || '')).includes(q) ||
+          (c.children || []).some(g => norm(g.zh + ' ' + (g.en || '')).includes(q)));
+      if (!famHit) return;
+      anyRendered = true;
+      html += nodeHTML(fam, famPath, 0, 'family');
+    });
+    treeEl.innerHTML = anyRendered ? html : '<div class="tree-empty">没有匹配的曲风</div>';
+  }
+
+  function cardHTML(track, idx) {
+    const grad = COLORS[track.color] || COLORS.aurora;
+    return `<div class="card" data-idx="${idx}">
+      <div class="card-cat-badge">${getCatIcon(track.category)} ${escapeHTML(track.category)}</div>
+      <div class="card-cover" style="background: ${grad}">
+        <div class="card-cover-icon">🎵</div>
+      </div>
+      <div class="card-info">
+        <div class="card-title">${escapeHTML(track.title)}</div>
+        <div class="card-author">${escapeHTML(track.author || '佚名')}${track.duration ? ' · ' + track.duration : ''}</div>
+        <div class="card-tags">
+          ${(track.tags || []).slice(0, 3).map(tag => `<span class="card-tag">${escapeHTML(tag)}</span>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  const sampleAudio = new Audio();
+  sampleAudio.preload = 'none';
+  sampleAudio.addEventListener('ended', () => {
+    if (samplesEl) samplesEl.querySelectorAll('.gs-play').forEach(b => (b.textContent = '▶'));
+  });
+
+  function renderSamples(famIdx) {
+    if (!samplesEl) return;
+    sampleAudio.pause();
+    const fam = GENRE_TREE[Number(famIdx)];
+    if (!fam) { samplesEl.innerHTML = ''; return; }
+    const free = (typeof GENRE_SAMPLES !== 'undefined' && GENRE_SAMPLES[fam.id]) || [];
+    const refs = (typeof GENRE_REFS !== 'undefined' && GENRE_REFS[fam.id]) || [];
+    samplesEl.innerHTML = `
+      <div class="gs-block">
+        <div class="gs-label">🎧 免版权试听
+          <span>CC0 / 公有领域 / CC BY · 音频来自 Wikimedia Commons</span>
+        </div>
+        ${free.length ? free.map(t => `
+          <div class="gs-row">
+            <span class="gs-play" data-src="${escapeHTML(t.url)}">▶</span>
+            <span class="gs-title" title="${escapeHTML(t.title)}">${escapeHTML(t.title)}</span>
+            <span class="gs-artist">${escapeHTML((t.artist || '').slice(0, 40))}</span>
+            <span class="gs-lic">${escapeHTML(t.license || '')}</span>
+            <a class="gs-src" href="${escapeHTML(t.source)}" target="_blank" rel="noopener">来源 ↗</a>
+          </div>`).join('') : '<div class="gs-none">这个曲风暂未找到合规的免版权示例</div>'}
+      </div>
+      <div class="gs-block">
+        <div class="gs-label">📀 代表曲目
+          <span>仅标注名称 · 版权归原权利人 · 不提供音频与下载</span>
+        </div>
+        ${refs.map(r => `<div class="gs-ref">${escapeHTML(r)}</div>`).join('')}
+      </div>`;
+
+    samplesEl.querySelectorAll('.gs-play').forEach(btn => {
+      btn.onclick = () => {
+        const src = btn.dataset.src;
+        if (sampleAudio.dataset.key !== src) {
+          sampleAudio.src = src;
+          sampleAudio.dataset.key = src;
+        }
+        if (sampleAudio.paused) {
+          samplesEl.querySelectorAll('.gs-play').forEach(b => (b.textContent = '▶'));
+          sampleAudio.play().then(() => { btn.textContent = '❚❚'; }).catch(() => { btn.textContent = '×'; });
+        } else {
+          sampleAudio.pause();
+          btn.textContent = '▶';
+        }
+      };
+    });
+  }
+
+  function renderResults() {
+    if (!selection) {
+      welcomeEl.style.display = 'block';
+      galleryEl.innerHTML = '';
+      emptyEl.style.display = 'none';
+      titleEl.textContent = '🌳 曲风树';
+      metaEl.textContent = '';
+      if (samplesEl) samplesEl.innerHTML = '';
+      return;
+    }
+    const { fam, node, parent } = getByPath(selection.path);
+    renderSamples(selection.path.split('-')[0]);
+    currentMatches = matchesFor(node);
+    state.currentTracks = currentMatches;   // 让播放器的上一首/下一首跟随当前曲风
+    state.playingIndex = -1;
+
+    const gap = parent && parent !== fam ? ' / ' : '';
+    titleEl.textContent = `${fam.icon || '🎵'} ${parent && parent !== fam ? parent.zh + gap : ''}${node.zh}`;
+    metaEl.textContent = `${node.en || ''} · 站内 ${currentMatches.length} 首`;
+
+    welcomeEl.style.display = 'none';
+    if (currentMatches.length === 0) {
+      galleryEl.innerHTML = '';
+      emptyEl.style.display = 'block';
+      return;
+    }
+    emptyEl.style.display = 'none';
+    galleryEl.innerHTML = currentMatches.map((t, i) => cardHTML(t, i)).join('');
+    galleryEl.querySelectorAll('.card').forEach(card => {
+      card.onclick = () => {
+        const idx = parseInt(card.dataset.idx, 10);
+        openDetail(currentMatches[idx]);
+      };
+    });
+  }
+
+  function selectPath(path) {
+    selection = { path };
+    expandAncestors(path);   // 自动展开整条祖先链
+    renderTree();
+    renderResults();
+  }
+
+  // 树内事件：统一事件委托到稳定父容器
+  treeEl.addEventListener('click', e => {
+    const node = e.target.closest('.tree-node');
+    if (!node) return;
+    const path = node.dataset.path;
+    const hasChildren = node.dataset.hasChildren === '1';
+    const clickedCaret = e.target.closest('.tree-caret');
+
+    if (hasChildren && clickedCaret) {
+      // 只点箭头 → 仅折叠/展开
+      if (expanded.has(path)) expanded.delete(path); else expanded.add(path);
+      renderTree();
+    } else {
+      // 点节点主体 → 选中；如果有 children 同时展开（但不会关掉）
+      if (hasChildren) expanded.add(path);
+      selectPath(path);
+    }
+  });
+
+  searchEl.addEventListener('input', e => {
+    searchQuery = e.target.value.trim();
+    renderTree();
+  });
+
+  // 视图切换
+  document.querySelectorAll('.view-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const view = btn.dataset.view;
+      document.querySelectorAll('.view-tab').forEach(b => b.classList.toggle('active', b === btn));
+      const panels = { library: 'libraryView', genre: 'genreView', tape: 'tapeView', studio: 'studioView' };
+      Object.keys(panels).forEach(key => {
+        const el = document.getElementById(panels[key]);
+        if (el) el.classList.toggle('active', key === view);
+      });
+      if (view === 'library') {
+        render();                 // 回到 docx 分类体系
+        if (typeof window.__mindMapRefresh === 'function') window.__mindMapRefresh();
+      } else if (view === 'genre') {
+        renderTree();
+        renderResults();
+      } else if (view === 'tape') {
+        if (typeof window.__tapeRefresh === 'function') window.__tapeRefresh();
+        // 进入磁带盒时让 Godot 重读一次盒子数据，补偿它忙碌时错过的热更新
+        localStorage.setItem('ldk_box_rev', String(Date.now()));
+      } else if (view === 'studio' && typeof window.__studioRefresh === 'function') {
+        window.__studioRefresh();
+      }
+    });
+  });
+
+  // 支持 #studio 等深链接，直接进入对应视图
+  const hashView = (location.hash || '').replace('#', '');
+  if (['tape', 'studio', 'library', 'genre'].includes(hashView)) {
+    const hashTab = document.querySelector(`.view-tab[data-view="${hashView}"]`);
+    if (hashTab) hashTab.click();
+  }
+
+  nodeCountEl.textContent = countGenreNodes(GENRE_TREE);
+  renderTree();
+})();
+
+
+// ===== 14. 磁带盒 + 磁带播放器（像素界面） =====
+(function initTapeBox() {
+  const view = document.getElementById('tapeView');
+  if (!view) return;
+
+  const gridEl = document.getElementById('tapeGrid');
+  const previewEl = document.getElementById('tapePreview');
+  const dataEl = document.getElementById('tapeData');
+  const countEl = document.getElementById('tapeCount');
+  const recTitle = document.getElementById('recTitle');
+  const recCassette = document.getElementById('recCassette');
+  const recFill = document.getElementById('recFill');
+  const recCur = document.getElementById('recCur');
+  const recTotal = document.getElementById('recTotal');
+  const recBar = document.getElementById('recBar');
+  const recPlayIcon = document.getElementById('recPlayIcon');
+  const recStatus = document.getElementById('recStatus');
+  const recD1 = document.getElementById('recD1');
+  const recD2 = document.getElementById('recD2');
+  const recD3 = document.getElementById('recD3');
+  const recMeterL = document.getElementById('recMeterL');
+  const recMeterR = document.getElementById('recMeterR');
+  const audio = document.getElementById('audioPlayer');
+
+  // 机械音效（Web Audio 合成，默认轻音量，可静音）
+  let sfxMuted = localStorage.getItem('ldk_sfx_muted') === '1';
+  let actx = null;
+  function ac() {
+    if (!actx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      actx = new AC();
+    }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function tone(freq, dur, type, vol, delay) {
+    if (sfxMuted) return;
+    const c = ac();
+    if (!c) return;
+    const t0 = c.currentTime + (delay || 0);
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = type || 'square';
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(c.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  function noiseBurst(dur, vol, freq, delay) {
+    if (sfxMuted) return;
+    const c = ac();
+    if (!c) return;
+    const t0 = c.currentTime + (delay || 0);
+    const len = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const filter = c.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq || 900;
+    filter.Q.value = 1.2;
+    const g = c.createGain();
+    g.gain.value = vol || 0.08;
+    src.connect(filter).connect(g).connect(c.destination);
+    src.start(t0);
+  }
+  const sfxClick = () => { tone(1600, 0.025, 'square', 0.035); noiseBurst(0.02, 0.03, 1400); };
+  const sfxClack = () => { noiseBurst(0.05, 0.09, 800); tone(120, 0.07, 'sine', 0.075); };
+  const sfxEject = () => {
+    noiseBurst(0.06, 0.1, 700);
+    tone(90, 0.12, 'sine', 0.09, 0.03);
+    tone(240, 0.18, 'sawtooth', 0.025, 0.06);
+    noiseBurst(0.05, 0.07, 1100, 0.22);
+  };
+  const sfxInsert = () => {
+    noiseBurst(0.04, 0.08, 900);
+    tone(140, 0.1, 'sine', 0.09, 0.04);
+    tone(1100, 0.03, 'square', 0.035, 0.12);
+  };
+
+
+
+  const SHELL = {
+    cosmic: ['#5b4fa8', '#3d356f'], sunset: ['#c9557e', '#8f3557'],
+    ocean: ['#3f7fa8', '#2a5a79'], forest: ['#4f9c6b', '#356e4a'],
+    fire: ['#c9714a', '#8f4a2c'], night: ['#3b4a70', '#25314d'],
+    retro: ['#b08a86', '#7d5c59'], aurora: ['#8d7fc4', '#5f5490']
+  };
+  // 限定色板：白 / 黑 / 蓝 三种磁带
+  const GRID_PALETTE = [
+    ['#e6e1d3', '#b9b3a2'],
+    ['#24242c', '#101014'],
+    ['#2f5f9e', '#1d3f6d']
+  ];
+
+  let index = 0;
+  let loadedIndex = -1;
+  let dragIndex = -1;
+  let sortMode = 'AZ';
+
+  const ROT = [-6, 4, -3, 6, -5, 3, -4, 5];
+  const DX = [-12, 10, -4, 14, -10, 8, -14, 11];
+
+  const tracks = () => {
+    const list = musicLibrary.slice();
+    if (sortMode === 'CAT') list.sort((a, b) => String(a.category || '').localeCompare(String(b.category || '')));
+    if (sortMode === 'TAG') list.sort((a, b) => String((a.tags || [])[0] || '').localeCompare(String((b.tags || [])[0] || '')));
+    return list;
+  };
+
+  function clampIndex() {
+    const n = tracks().length;
+    if (!n) { index = 0; return; }
+    if (index < 0) index = n - 1;
+    if (index >= n) index = 0;
+  }
+
+  function tapeHTML(track, i, size, selected, total) {
+    const p = GRID_PALETTE[i % GRID_PALETTE.length];
+    if (size === 'grid') {
+      const n = total || 8;
+      const perRow = Math.ceil(n / 2);
+      const row = i < perRow ? 0 : 1;
+      const col = i % perRow;
+      const inRow = row === 0 ? perRow : n - perRow;
+      const x = 50 + (col - (inRow - 1) / 2) * 16 + (row ? 5 : -5);
+      const jitter = ((i * 37) % 7 - 3) * 0.9;
+      const y = (row ? 58 : 38) + jitter;
+      const rot = [-7, -3, 2, 6, -5, -1, 4, 8][i % 8];
+      const scale = row ? 1 : 0.9;
+      const z = row * 10 + col;
+      const idx = String(i + 1).padStart(2, '0');
+      const raw = String(track.title || '');
+      const title = raw.length > 10 ? raw.slice(0, 10) + '…' : raw;
+      return `<button class="tape iso-tape" data-idx="${i}" draggable="true" style="--x:${x}%;--y:${y}%;--rot:${rot}deg;--scale:${scale};z-index:${z};--shell:${p[0]}" title="${escapeHTML(raw)}">
+        <svg viewBox="0 0 200 126">
+          <polygon points="6,60 100,114 100,124 6,70" fill="#241d28"/>
+          <polygon points="100,114 194,60 194,70 100,124" fill="#171320"/>
+          <polygon class="shell" points="100,6 194,60 100,114 6,60" fill="${p[0]}" stroke="#0a0b0d" stroke-width="3"/>
+          <polygon points="100,15 182,60 100,105 18,60" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2"/>
+          <polygon points="100,19 166,57 100,95 34,57" fill="#e7e0c9" stroke="#0a0b0d" stroke-width="2"/>
+          <text x="100" y="45" text-anchor="middle" font-family="'Courier New',monospace" font-size="10" font-weight="700" fill="#4a4433">#${idx}</text>
+          <text x="100" y="57" text-anchor="middle" font-family="'Courier New',monospace" font-size="9" font-weight="700" fill="#241f18">${escapeHTML(title)}</text>
+          <polygon points="100,60 139,79 100,98 61,79" fill="#0e0d11" stroke="#0a0b0d" stroke-width="2"/>
+          <path d="M87 79 L113 79" stroke="#3b362e" stroke-width="4"/>
+          <ellipse cx="86" cy="79" rx="12" ry="7" fill="#1a191d" stroke="#5b5664" stroke-width="2"/>
+          <ellipse cx="114" cy="79" rx="12" ry="7" fill="#1a191d" stroke="#5b5664" stroke-width="2"/>
+          <ellipse cx="86" cy="79" rx="4.5" ry="2.6" fill="#6d6777"/>
+          <ellipse cx="114" cy="79" rx="4.5" ry="2.6" fill="#6d6777"/>
+          <polygon points="70,102 81,108 70,114 59,108" fill="#141016"/>
+          <polygon points="130,102 141,108 130,114 119,108" fill="#141016"/>
+          <circle cx="100" cy="25" r="2.2" fill="#0a0b0d"/>
+          <circle cx="100" cy="101" r="2.2" fill="#0a0b0d"/>
+          <circle cx="42" cy="60" r="2.2" fill="#0a0b0d"/>
+          <circle cx="158" cy="60" r="2.2" fill="#0a0b0d"/>
+          <text x="72" y="70" text-anchor="middle" font-family="monospace" font-size="7" fill="#8a3b2c" font-weight="700">A</text>
+          <text x="133" y="70" text-anchor="middle" font-family="monospace" font-size="8" fill="#8a3b2c" font-weight="700">90</text>
+        </svg>
+      </button>`;
+    }
+    const staticView = size === 'lg' || size === 'slot';
+    const tag = staticView ? 'div' : 'button';
+    const cls = 'tape' + (size === 'lg' ? ' lg' : '') + (selected ? ' selected' : '');
+    return `<${tag} class="${cls}" data-idx="${i}" style="--shell:${p[0]};--shell-d:${p[1]}">
+      <span class="tape-label"><b>#${String(i + 1).padStart(2, '0')}</b><i>${escapeHTML(track.title)}</i></span>
+      <span class="tape-window"><span class="reel"></span><span class="reel"></span></span>
+      <span class="tape-screw" style="left:3px;top:3px"></span>
+      <span class="tape-screw" style="right:3px;top:3px"></span>
+    </${tag}>`;
+  }
+
+  function isPlaying() {
+    return !!audio.src && !audio.paused && !audio.ended;
+  }
+
+  function renderGrid() {
+    const list = tracks();
+    if (!list.length) {
+      gridEl.innerHTML = `<div class="box-empty" style="grid-column:1/-1;text-align:center;padding:36px 10px;color:#8a8474;font-family:'Courier New',monospace;line-height:1.9">
+        <div style="font-family:'Press Start 2P',monospace;font-size:9px;letter-spacing:2px;color:#6f6a5c">NO TAPE</div>
+        <div style="font-size:12px;margin-top:10px">盒子里还没有磁带</div>
+        <div style="font-size:11px;opacity:.8">点击右上角「上传作品」，放入第一盘磁带</div>
+      </div>`;
+      return;
+    }
+    gridEl.innerHTML = list.map((t, i) => tapeHTML(t, i, 'grid', i === index, list.length)).join('');
+    gridEl.querySelectorAll('.tape').forEach(el => {
+      const i = parseInt(el.dataset.idx, 10);
+      el.onclick = () => select(i);
+      el.ondblclick = () => { select(i); load(); };
+      el.addEventListener('dragstart', e => {
+        dragIndex = i;
+        try {
+          e.dataTransfer.setData('text/plain', String(i));
+          e.dataTransfer.effectAllowed = 'move';
+        } catch (err) {}
+        el.classList.add('dragging');
+      });
+      el.addEventListener('dragend', () => {
+        el.classList.remove('dragging');
+        dragIndex = -1;
+      });
+    });
+  }
+
+  function renderPreview() {
+    const list = tracks();
+    if (!list.length) {
+      previewEl.innerHTML = '<span class="slot-empty">NO TAPE</span>';
+      previewEl.classList.remove('reels-spin');
+      return;
+    }
+    previewEl.innerHTML = tapeHTML(list[index], index, 'lg', false);
+    previewEl.classList.toggle('reels-spin', loadedIndex === index && isPlaying());
+  }
+
+  function renderData() {
+    const list = tracks();
+    countEl.textContent = list.length
+      ? `TRACKS: ${String(index + 1).padStart(2, '0')}/${String(list.length).padStart(2, '0')}`
+      : 'TRACKS: 00/00';
+    const t = list[index];
+    if (!t) {
+      dataEl.innerHTML = '<div class="d-row"><span class="d-key">STATUS</span><span class="d-val">NO DATA</span></div>';
+      return;
+    }
+    const inserted = loadedIndex === index;
+    let statusTxt = 'READY';
+    if (inserted) statusTxt = isPlaying() ? 'PLAYING' : (audio.src ? 'PAUSED' : 'READY');
+    const rows = [
+      ['CASSETTE_NAME', t.title],
+      ['INDEX', '#' + String(index + 1).padStart(2, '0')],
+      ['CATEGORY', t.category || '—'],
+      ['CAPACITY', t.duration || '90 MIN'],
+      ['FILES', `${(t.tags || []).length || 1} FILES`],
+      ['STATUS', statusTxt]
+    ];
+    dataEl.innerHTML = rows.map(([k, v]) =>
+      `<div class="d-row"><span class="d-key">${k}</span><span class="d-val">${escapeHTML(String(v))}</span></div>`
+    ).join('');
+  }
+
+  let vuTimer = null;
+  function setMeter(el, pct) { el.style.setProperty('--lvl', pct + '%'); }
+  function startVU() {
+    if (vuTimer) return;
+    vuTimer = setInterval(() => {
+      setMeter(recMeterL, 32 + Math.random() * 62);
+      setMeter(recMeterR, 28 + Math.random() * 66);
+    }, 140);
+  }
+  function stopVU() {
+    if (vuTimer) { clearInterval(vuTimer); vuTimer = null; }
+    setMeter(recMeterL, 6);
+    setMeter(recMeterR, 6);
+  }
+
+  function renderDeck() {
+    const list = tracks();
+    const t = loadedIndex >= 0 ? list[loadedIndex] : null;
+    const playing = isPlaying();
+    recCassette.classList.toggle('empty', !t);
+    recCassette.classList.toggle('playing', playing);
+    recTitle.textContent = t ? t.title : 'NO TAPE';
+    const n = String(t ? loadedIndex + 1 : 1).padStart(3, '0');
+    recD1.textContent = n[0];
+    recD2.textContent = n[1];
+    recD3.textContent = n[2];
+    let status = 'EMPTY';
+    if (t) {
+      if (playing) status = 'PLAY ▶';
+      else if (audio.ended) status = 'END ■';
+      else if (!audio.currentTime) status = 'STOP ■';
+      else status = 'PAUSE ❚❚';
+    }
+    recStatus.textContent = status;
+    recPlayIcon.textContent = playing ? '❚❚' : '▶';
+    document.getElementById('recPlay').classList.toggle('active', playing);
+    document.getElementById('recStop').classList.toggle('active', !!t && !playing);
+    if (playing) startVU(); else stopVU();
+  }
+
+  function updateLCD() {
+    const dur = audio.duration || 0;
+    const cur = audio.currentTime || 0;
+    recCur.textContent = formatTime(cur);
+    recTotal.textContent = formatTime(dur);
+    recFill.style.width = (dur ? (cur / dur) * 100 : 0) + '%';
+  }
+
+  function renderAll() {
+    clampIndex();
+    renderGrid();
+    renderPreview();
+    renderData();
+    renderDeck();
+    updateLCD();
+  }
+
+  function select(i) {
+    if (!tracks().length) return;
+    index = i;
+    clampIndex();
+    sfxClick();
+    renderAll();
+  }
+
+  let swapTimer = null;
+  let loadingTimer = null;
+  function insertTape(nextIndex, autoplay) {
+    loadedIndex = nextIndex;
+    if (autoplay) {
+      state.currentTracks = tracks();
+      playTrack(nextIndex);
+    }
+    renderAll();
+    recCassette.classList.remove('ejecting');
+    recCassette.classList.add('inserting');
+    sfxInsert();
+    setTimeout(() => recCassette.classList.remove('inserting'), 520);
+  }
+
+  function swapTape(nextIndex, autoplay) {
+    if (loadedIndex < 0) { insertTape(nextIndex, autoplay); return; }
+    sfxEject();
+    recCassette.classList.remove('inserting');
+    recCassette.classList.add('ejecting');
+    clearTimeout(swapTimer);
+    swapTimer = setTimeout(() => {
+      recCassette.classList.remove('ejecting');
+      insertTape(nextIndex, autoplay);
+    }, 280);
+  }
+
+  function step(dir) {
+    if (!tracks().length) return;
+    sfxClick();
+    index += dir;
+    clampIndex();
+    if (loadedIndex >= 0) swapTape(index, true);
+    else renderAll();
+  }
+
+  function load() {
+    if (!tracks().length) return;
+    swapTape(index, true);
+  }
+
+  function stop() {
+    audio.pause();
+    try { audio.currentTime = 0; } catch (err) {}
+    renderAll();
+  }
+
+  function switchToLibrary() {
+    const tab = document.querySelector('.view-tab[data-view="library"]');
+    if (tab) tab.click();
+  }
+
+  // 点击事件
+  document.getElementById('tapePrev').onclick = () => step(-1);
+  document.getElementById('tapeNext').onclick = () => step(1);
+  document.getElementById('tapePrev2').onclick = () => step(-1);
+  document.getElementById('tapeNext2').onclick = () => step(1);
+  document.getElementById('tapeLoad').onclick = () => load();
+  document.getElementById('tapeClose').onclick = () => switchToLibrary();
+  document.getElementById('tapeDownload').onclick = () => {
+    const t = tracks()[index];
+    if (t) downloadTrack(t);
+  };
+
+  // 收录机机械按键
+  document.getElementById('recLoad').onclick = () => { sfxClick(); load(); };
+  document.getElementById('recPlay').onclick = () => {
+    sfxClick();
+    if (loadedIndex < 0) { load(); return; }
+    if (isPlaying()) audio.pause();
+    else audio.play();
+  };
+  document.getElementById('recStop').onclick = () => { sfxClick(); stop(); };
+  document.getElementById('recPrev').onclick = () => step(-1);
+  document.getElementById('recNext').onclick = () => step(1);
+  document.getElementById('recEject').onclick = () => {
+    sfxClick();
+    if (loadedIndex < 0) return;
+    sfxEject();
+    recCassette.classList.remove('inserting');
+    recCassette.classList.add('ejecting');
+    clearTimeout(swapTimer);
+    swapTimer = setTimeout(() => {
+      audio.pause();
+      loadedIndex = -1;
+      recCassette.classList.remove('ejecting');
+      renderAll();
+    }, 280);
+  };
+
+  // 音效开关（顶部绿框 + 底部小钮同步）
+  const sfxBtn = document.getElementById('sfxToggle');
+  const sfxTop = document.getElementById('sfxTop');
+  function refreshSfxBtn() {
+    if (sfxBtn) {
+      sfxBtn.textContent = sfxMuted ? '🔇' : '🔊';
+      sfxBtn.classList.toggle('muted', sfxMuted);
+    }
+    if (sfxTop) {
+      sfxTop.textContent = sfxMuted ? 'SFX: OFF' : 'SFX: ON';
+      sfxTop.classList.toggle('off', sfxMuted);
+    }
+  }
+  function toggleSfx() {
+    sfxMuted = !sfxMuted;
+    localStorage.setItem('ldk_sfx_muted', sfxMuted ? '1' : '0');
+    refreshSfxBtn();
+    if (!sfxMuted) sfxClick();
+  }
+  if (sfxBtn) sfxBtn.onclick = toggleSfx;
+  if (sfxTop) sfxTop.onclick = toggleSfx;
+  refreshSfxBtn();
+
+  // 排序切换（A-Z / 类型 / 标签）
+  document.querySelectorAll('.tf-chip').forEach(chip => {
+    chip.onclick = () => {
+      sortMode = chip.dataset.mode || 'AZ';
+      document.querySelectorAll('.tf-chip').forEach(c => c.classList.toggle('active', c === chip));
+      sfxClick();
+      index = 0;
+      loadedIndex = -1;
+      audio.pause();
+      renderAll();
+    };
+  });
+  recBar.onclick = e => {
+    if (!audio.duration) return;
+    const rect = recBar.getBoundingClientRect();
+    audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
+  };
+  recCassette.onclick = () => {
+    if (loadedIndex < 0) { load(); return; }
+    if (isPlaying()) audio.pause(); else audio.play();
+  };
+
+  // 从盒子里把磁带拖到播放器上装入
+  const deckEl = document.getElementById('tapeDeck');
+  deckEl.addEventListener('dragover', e => {
+    if (dragIndex < 0) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    deckEl.classList.add('drop-target');
+  });
+  deckEl.addEventListener('dragleave', e => {
+    if (!deckEl.contains(e.relatedTarget)) deckEl.classList.remove('drop-target');
+  });
+  deckEl.addEventListener('drop', e => {
+    e.preventDefault();
+    deckEl.classList.remove('drop-target');
+    let i = dragIndex;
+    const raw = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
+    if (raw !== '' && !isNaN(parseInt(raw, 10))) i = parseInt(raw, 10);
+    if (i < 0 || i >= tracks().length) return;
+    select(i);
+    load();
+    deckEl.classList.add('just-loaded');
+    setTimeout(() => deckEl.classList.remove('just-loaded'), 520);
+  });
+
+  ['play', 'pause', 'ended'].forEach(ev => {
+    audio.addEventListener(ev, () => { renderDeck(); renderData(); renderPreview(); });
+  });
+  audio.addEventListener('timeupdate', updateLCD);
+  audio.addEventListener('loadedmetadata', updateLCD);
+
+  // 键盘：方向键翻选、空格播放/暂停、Esc 退出
+  document.addEventListener('keydown', e => {
+    if (!view.classList.contains('active')) return;
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); step(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); step(-1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); step(1); }
+    else if (e.key === ' ') { e.preventDefault(); e.stopPropagation(); document.getElementById('recPlay').click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); switchToLibrary(); }
+    else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); load(); }
+  }, true);
+
+  window.__tapeRefresh = () => {
+    if (index >= tracks().length) index = 0;
+    renderAll();
+  };
+
+  renderAll();
+})();
+
+// ===== 15. 编曲库 · 思维导图（docx 分类体系，纯节点） =====
+(function initMindMap() {
+  const host = document.getElementById('mindMap');
+  if (!host) return;
+
+  const CATS = ['风格', '场景', '情绪', '地理', '功能', '季节', '实验'];
+  const expanded = new Set(['风格', '情绪']);
+
+  function renderMap() {
+    host.innerHTML = `
+      <div class="mm-root">
+        <span class="mm-root-label">📚 编曲库</span>
+        <span class="mm-root-sub">${musicLibrary.length} 首 · ${CATS.length} 类</span>
+      </div>
+      <div class="mm-branch-wrap">
+        ${CATS.map(cat => {
+          const open = expanded.has(cat);
+          const items = SUBCATEGORIES[cat] || [];
+          const active = state.activeCat === cat;
+          return `<div class="mm-branch ${open ? 'open' : ''} ${active ? 'active' : ''}">
+            <div class="mm-node" data-cat="${cat}">
+              <span class="mm-caret">${open ? '−' : '+'}</span>
+              <span class="mm-ico">${getCatIcon(cat)}</span>
+              <span class="mm-name">${cat}</span>
+              <span class="mm-count">${items.length}</span>
+            </div>
+            <div class="mm-leaves">
+              ${items.map(s => `<span class="mm-leaf ${active && state.activeSub === s ? 'active' : ''}" data-cat="${cat}" data-sub="${escapeHTML(s)}">${escapeHTML(s)}</span>`).join('')}
+            </div>
+          </div>`;
+        }).join('')}
+        <div class="mm-branch ${state.activeCat === '全部' ? 'active' : ''}">
+          <div class="mm-node" data-cat="全部">
+            <span class="mm-caret"></span>
+            <span class="mm-ico">🌟</span>
+            <span class="mm-name">全部作品</span>
+            <span class="mm-count">${musicLibrary.length}</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  host.addEventListener('click', e => {
+    const leaf = e.target.closest('.mm-leaf');
+    if (leaf) {
+      state.activeCat = leaf.dataset.cat;
+      state.activeSub = leaf.dataset.sub;
+      renderMap();
+      render();
+      return;
+    }
+    const node = e.target.closest('.mm-node');
+    if (!node) return;
+    const cat = node.dataset.cat;
+    if (cat === '全部') {
+      state.activeCat = '全部';
+      state.activeSub = null;
+    } else if (state.activeCat === cat && expanded.has(cat)) {
+      expanded.delete(cat);
+    } else {
+      expanded.add(cat);
+      state.activeCat = cat;
+      state.activeSub = null;
+    }
+    renderMap();
+    render();
+  });
+
+  renderMap();
+  window.__mindMapRefresh = renderMap;
+})();
+
+
+

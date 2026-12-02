@@ -1,0 +1,98 @@
+[gd_scene format=3 uid="uid://dvs122vw6oo4w"]
+
+[ext_resource type="Script" uid="uid://be3ifqqjvxt22" path="res://main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://bg743u2l8uxx7" path="res://box_back.gd" id="2_back"]
+[ext_resource type="Script" uid="uid://brlmkkqsi11wj" path="res://cassette.gd" id="3_cass"]
+[ext_resource type="Script" uid="uid://dlkjmv58pe6sx" path="res://box_front.gd" id="4_front"]
+[ext_resource type="Script" uid="uid://bat5m3k41733g" path="res://ui.gd" id="5_ui"]
+[ext_resource type="Script" uid="uid://c4cchlpjmmuw3" path="res://scanlines.gd" id="6_scan"]
+
+[node name="Main" type="Node2D" unique_id=56737790]
+script = ExtResource("1_main")
+
+[node name="BoxBack" type="Node2D" parent="." unique_id=1691663422]
+position = Vector2(-23, -33)
+scale = Vector2(1.115, 1.115)
+script = ExtResource("2_back")
+
+[node name="Tapes" type="Node2D" parent="." unique_id=1768056890]
+
+[node name="Tape_11" type="Node2D" parent="Tapes" unique_id=901122103]
+position = Vector2(218, 186)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 0
+
+[node name="Tape_12" type="Node2D" parent="Tapes" unique_id=901122104]
+position = Vector2(239, 195)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 1
+
+[node name="Tape_09" type="Node2D" parent="Tapes" unique_id=901122101]
+position = Vector2(135, 225.99998)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 0
+
+[node name="Tape_10" type="Node2D" parent="Tapes" unique_id=901122102]
+position = Vector2(154, 238)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 1
+
+[node name="Tape_01" type="Node2D" parent="Tapes" unique_id=1542749384]
+position = Vector2(50, 271)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+
+[node name="Tape_02" type="Node2D" parent="Tapes" unique_id=1618880736]
+position = Vector2(72, 281)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 0
+
+[node name="Tape_03" type="Node2D" parent="Tapes" unique_id=1517054875]
+position = Vector2(258, 209)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 1
+
+[node name="Tape_04" type="Node2D" parent="Tapes" unique_id=199073456]
+position = Vector2(176, 250)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 0
+
+[node name="Tape_05" type="Node2D" parent="Tapes" unique_id=1647695897]
+position = Vector2(278, 220)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+
+[node name="Tape_06" type="Node2D" parent="Tapes" unique_id=1337791289]
+position = Vector2(95, 292)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+
+[node name="Tape_07" type="Node2D" parent="Tapes" unique_id=451086475]
+position = Vector2(198, 261)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 1
+
+[node name="Tape_08" type="Node2D" parent="Tapes" unique_id=48169573]
+position = Vector2(116, 304)
+scale = Vector2(1.6, 1.6)
+script = ExtResource("3_cass")
+shell = 0
+
+[node name="BoxFront" type="Node2D" parent="." unique_id=1867292812]
+script = ExtResource("4_front")
+
+[node name="UI" type="Node2D" parent="." unique_id=1343138275]
+position = Vector2(20, 15)
+script = ExtResource("5_ui")
+
+[node name="Scanlines" type="Node2D" parent="." unique_id=2053132356]
+position = Vector2(-21, 19)
+script = ExtResource("6_scan")

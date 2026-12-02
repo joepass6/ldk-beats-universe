@@ -1,0 +1,18 @@
+# 本地工具与缓存
+.trae/
+.trae-html-share-packages/
+.screenshots/
+.backup_*/
+godot_cassette_select/backup_*/
+godot_cassette_select/.godot/
+# Godot Web 导出产物由 cassette/ 提供，避免重复提交
+godot_cassette_select/web/
+
+# 调试截图
+shot_*.png
+
+# 依赖与系统文件
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini

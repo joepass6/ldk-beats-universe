@@ -1,0 +1,510 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎵 LDK 编曲宇宙 - 探索无限曲风</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="cassetteStudio.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&family=Noto+Sans+SC:wght@300;400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<!-- 全局 CRT 扫描线 -->
+<div class="crt-overlay"></div>
+
+<!-- 迷幻动效背景层 -->
+<div class="bg-layer">
+  <canvas id="particleCanvas"></canvas>
+  <div class="gradient-orb orb-1"></div>
+  <div class="gradient-orb orb-2"></div>
+  <div class="gradient-orb orb-3"></div>
+  <div class="grid-overlay"></div>
+</div>
+
+<!-- 主内容 -->
+<div class="main-container">
+
+  <!-- 视图切换 -->
+  <nav class="view-tabs">
+    <button class="view-tab active" data-view="tape">📼 磁带盒</button>
+    <button class="view-tab" data-view="studio">🎛 磁带工坊</button>
+    <button class="view-tab" data-view="library">📚 编曲库</button>
+    <button class="view-tab" data-view="genre">🌳 曲风树</button>
+  </nav>
+
+  <!-- ===== 视图一：编曲库 · 磁带货架 ===== -->
+  <div class="view-panel" id="libraryView">
+
+    <!-- 搜索栏 -->
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="🔍 搜索曲目、作者、标签...">
+    </div>
+
+    <div class="shelf-head">
+      <span class="shelf-title">📼 磁带货架</span>
+      <span class="shelf-count" id="shelfCount"></span>
+    </div>
+
+    <!-- 磁带货架（JS 动态生成） -->
+    <div class="shelf-grid" id="shelf"></div>
+
+    <!-- 空状态 -->
+    <div class="empty-state" id="emptyState" style="display:none;">
+      <div class="empty-icon">🎧</div>
+      <p>货架上还没有这盘磁带~</p>
+      <p class="empty-hint">试试换个关键词，或去磁带工坊上传一首</p>
+    </div>
+
+  </div>
+
+  <!-- ===== 视图二：曲风树（参考 Discogs 分层，独立于 docx 分类） ===== -->
+  <div class="view-panel" id="genreView">
+    <div class="genre-layout">
+
+      <aside class="genre-side">
+        <div class="genre-search">
+          <input type="text" id="genreSearch" placeholder="🔍 搜索曲风（中/英）">
+        </div>
+        <div class="genre-tree" id="genreTree"></div>
+        <p class="genre-source">
+          层级与名称取自
+          <a href="https://wangshubianqu.com/music-map" target="_blank" rel="noopener">汪叔聊编曲 · 音乐地图</a>
+          · 与「编曲库」分类相互独立
+        </p>
+      </aside>
+
+      <section class="genre-main">
+        <div class="genre-head">
+          <h2 id="genreTitle">🌳 曲风树</h2>
+          <span class="genre-meta" id="genreMeta"></span>
+        </div>
+
+        <div class="genre-samples" id="genreSamples"></div>
+
+        <div class="genre-welcome" id="genreWelcome">
+          <div class="genre-welcome-icon">🌳</div>
+          <p>从左侧选择一个曲风，查看站内对应作品</p>
+          <p class="genre-welcome-sub">共 <strong id="genreNodeCount">0</strong> 个曲风节点，从上往下逐层展开</p>
+        </div>
+
+        <div class="gallery genre-cards" id="genreGallery"></div>
+
+        <div class="empty-state" id="genreEmpty" style="display:none;">
+          <div class="empty-icon">🎧</div>
+          <p>这个曲风下暂时还没有站内作品</p>
+          <p class="empty-hint">可以上传一首，让这个分支先亮起来</p>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- ===== 视图三：磁带盒 ===== -->
+  <div class="view-panel active" id="tapeView">
+    <!-- Godot 导出的磁带盒 Web 版 -->
+    <div class="godot-frame-wrap">
+      <iframe id="cassetteGame" src="cassette/index.html" title="Cassette Select" allow="autoplay; fullscreen; gamepad" loading="lazy"></iframe>
+      <div class="godot-boot" id="godotBoot">
+        <div class="gb-title">LOADING CASSETTE</div>
+        <div class="gb-bar"><i></i></div>
+        <div class="gb-tip">BOOTING GODOT · 首次启动请稍候</div>
+      </div>
+    </div>
+    <div class="pixel-frame-wrap" aria-hidden="true">
+      <canvas id="pixelFrame" width="320" height="180"></canvas>
+    </div>
+    <div class="crt-stage" aria-hidden="true">
+      <div class="crt-inner">
+        <div class="tape-topbar">
+          <div class="tape-title">SELECT CASSETTE</div>
+          <div class="tape-toggles">
+            <span class="pix-toggle">DRIVE: A:\</span>
+            <button class="pix-toggle sfx-box" id="sfxTop">SFX: ON</button>
+          </div>
+        </div>
+        <div class="tape-sub">[ ESC ] BACK　　DRIVE: A:\<span class="block-cursor"></span>　　<span id="tapeCount"></span></div>
+
+        <div class="tape-main">
+          <section class="tape-box-area">
+            <div class="iso-box">
+              <svg class="iso-box-svg" viewBox="0 0 460 360" aria-hidden="true">
+                <polygon points="84,58 230,20 376,58 230,116" fill="#a07c52" stroke="#0b0c0e" stroke-width="4"/>
+                <polygon points="230,20 440,140 230,260 20,140" fill="#c9a171" stroke="#0b0c0e" stroke-width="4"/>
+                <polygon points="230,50 402,150 230,250 58,150" fill="#231f19" stroke="#0b0c0e" stroke-width="4"/>
+                <polygon points="20,140 230,260 230,316 20,196" fill="#a87f53" stroke="#0b0c0e" stroke-width="4"/>
+                <polygon points="230,260 440,140 440,196 230,316" fill="#8f6a44" stroke="#0b0c0e" stroke-width="4"/>
+                <polygon points="20,196 230,316 440,196 440,206 230,326 20,206" fill="#5c4128" stroke="#0b0c0e" stroke-width="3"/>
+                <text x="230" y="302" text-anchor="middle" font-family="'Press Start 2P', monospace" font-size="8" fill="#efe6cf" letter-spacing="2">TAPES · ARCHIVE</text>
+              </svg>
+              <div class="tape-pile" id="tapeGrid"></div>
+            </div>
+          </section>
+
+          <section class="tape-info-area">
+            <div class="tape-preview" id="tapePreview"></div>
+            <div class="tape-data" id="tapeData"></div>
+            <div class="tape-loading" id="tapeLoading"></div>
+          </section>
+
+          <aside class="tape-rail">
+            <button class="rail-btn" id="tapePrev" title="上一盘">↺</button>
+            <button class="rail-btn" id="tapeNext" title="下一盘">↻</button>
+            <button class="rail-btn rail-square" id="tapeDownload" title="下载">⬇</button>
+          </aside>
+        </div>
+
+        <!-- 磁带播放器：老式收录机面板 -->
+        <div class="tape-deck" id="tapeDeck">
+          <div class="rec-body">
+            <div class="rec-grille"></div>
+
+            <div class="rec-window">
+              <span class="rec-screw tl"></span><span class="rec-screw tr"></span>
+              <span class="rec-screw bl"></span><span class="rec-screw br"></span>
+              <div class="rec-cassette" id="recCassette">
+                <div class="rec-cassette-top">
+                  <span class="rec-side">A<i>SIDE</i></span>
+                  <span class="rec-cas-title" id="recTitle">NO TAPE</span>
+                  <span class="rec-90">90</span>
+                </div>
+                <div class="rec-tape-field">
+                  <span class="rec-reel"></span>
+                  <span class="rec-tape-window"><i></i></span>
+                  <span class="rec-reel"></span>
+                </div>
+                <div class="rec-cas-foot">2 × 45 min · TYPE I</div>
+              </div>
+              <span class="rec-autoreverse">AUTO-REVERSE</span>
+            </div>
+
+            <div class="rec-mid">
+              <div class="rec-mini-grille"></div>
+              <div class="rec-meters" id="recMeters">
+                <div class="rec-meter-row"><b>L</b><span class="rec-meter" id="recMeterL"></span></div>
+                <div class="rec-meter-row"><b>R</b><span class="rec-meter" id="recMeterR"></span></div>
+              </div>
+              <div class="rec-counter"><span id="recD1">0</span><span id="recD2">0</span><span id="recD3">1</span></div>
+            </div>
+
+            <div class="rec-progress" id="recBar"><div class="rec-progress-fill" id="recFill"></div></div>
+            <div class="rec-times"><span id="recCur">0:00</span><span id="recTotal">0:00</span></div>
+
+            <div class="rec-keys">
+              <button class="rec-key rec-key-red" id="recLoad" title="装入当前磁带"><span>●</span></button>
+              <button class="rec-key" id="recPrev" title="倒带 / 上一首"><span>⏮</span></button>
+              <button class="rec-key" id="recPlay" title="播放 / 暂停"><span id="recPlayIcon">▶</span></button>
+              <button class="rec-key" id="recStop" title="停止"><span>■</span></button>
+              <button class="rec-key" id="recNext" title="快进 / 下一首"><span>⏭</span></button>
+              <button class="rec-key" id="recEject" title="出盒"><span>⏏</span></button>
+            </div>
+            <div class="rec-foot"><span class="rec-led" id="recStatus">EMPTY</span><button class="rec-sfx" id="sfxToggle" title="音效开关">🔊</button><span class="rec-brand">LDK · STEREO CASSETTE RECORDER</span></div>
+          </div>
+        </div>
+
+        <div class="tape-bottom">
+          <div class="tape-bottom-left">
+            <button class="pix-btn small" id="tapePrev2">PREV</button>
+            <button class="pix-btn small" id="tapeNext2">NEXT</button>
+            <span class="tape-hint">[◄ ► ▲ ▼] BROWSE</span>
+            <span class="tape-filters">
+              <span class="tf-chip active" data-mode="AZ">▪ A-Z</span>
+              <span class="tf-chip" data-mode="CAT">▪ 类型</span>
+              <span class="tf-chip" data-mode="TAG">▪ 标签</span>
+            </span>
+          </div>
+          <div class="tape-bottom-right">
+            <button class="pix-btn primary" id="tapeLoad">LOAD</button>
+            <button class="pix-btn" id="tapeClose">CANCEL</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 视图四：磁带工坊（3D 外观自定义） ===== -->
+  <div class="view-panel" id="studioView">
+    <div class="cs-shell">
+      <header class="cs-head">
+        <div>
+          <div class="cs-kicker">CASSETTE STUDIO / 3D MODEL</div>
+          <h2 class="cs-title">磁带外观工坊</h2>
+        </div>
+        <p class="cs-sub">外壳 · 标签纸 · 卷盘 · 色条<br>实时配色 / REAL-TIME PALETTE</p>
+      </header>
+
+      <div class="cs-layout">
+        <section class="cs-stage">
+          <div class="cs-stage-top">
+            <span class="cs-badge" id="csPaletteName">PRESET 01 · 荧光洋红</span>
+            <span class="cs-hint">拖拽旋转 · 双击复位</span>
+          </div>
+
+          <div class="cs-scene" id="csScene">
+            <div class="cs-rig" id="csRig">
+              <div class="cs-front" id="csFront">
+                <div class="cs-reels" aria-hidden="true">
+                  <span class="cs-reel"></span>
+                  <span class="cs-reel"></span>
+                </div>
+              </div>
+            </div>
+            <div class="cs-shadow" aria-hidden="true"></div>
+          </div>
+
+          <div class="cs-stage-foot">
+            <span>W 660</span><span>H 420</span><span>D 46</span>
+            <span class="cs-live"><i></i> LIVE</span>
+          </div>
+        </section>
+
+        <aside class="cs-panel">
+          <section class="cs-block">
+            <h3>磁带标签 <em>LABEL</em></h3>
+            <div class="cs-fields">
+              <label class="cs-field"><span>曲名 TITLE</span><input type="text" id="csTitle" maxlength="22" placeholder="写到磁带标签上"></label>
+              <div class="cs-fields-grid">
+                <label class="cs-field"><span>作者 ARTIST</span><input type="text" id="csArtist" maxlength="16" placeholder="你的名字"></label>
+                <label class="cs-field"><span>编号 NO.</span><input type="text" id="csNo" maxlength="6" placeholder="如 90"></label>
+                <label class="cs-field"><span>曲风 GENRE</span><input type="text" id="csGenre" maxlength="16" placeholder="如 JAZZ"></label>
+                <label class="cs-field"><span>时长 LENGTH</span><input type="text" id="csLength" maxlength="10" placeholder="如 3:45"></label>
+                <label class="cs-field"><span>BPM</span><input type="text" id="csBpm" maxlength="6" placeholder="如 120"></label>
+                <label class="cs-field"><span>调性 KEY</span><input type="text" id="csKey" maxlength="8" placeholder="如 Am"></label>
+                <label class="cs-field"><span>日期 DATE</span><input type="text" id="csDate" maxlength="12" placeholder="如 2026-12-01"></label>
+              </div>
+            </div>
+            <div class="cs-shelf-actions">
+              <button type="button" class="cs-upload" id="csUpload">🎼 上传编曲</button>
+              <button type="button" class="cs-upload cs-upload-main" id="csPublish">📤 上架到编曲库</button>
+            </div>
+            <input type="file" id="csAudioFile" accept="audio/*" hidden>
+          </section>
+
+          <section class="cs-block">
+            <h3>标签涂鸦 <em>DOODLE</em></h3>
+            <div class="cs-doodle-wrap">
+              <canvas id="csDoodle" width="1136" height="224"></canvas>
+            </div>
+            <div class="cs-doodle-tools">
+              <button type="button" class="cs-tool active" data-tool="brush">✏ 画笔</button>
+              <button type="button" class="cs-tool" data-tool="eraser">◻ 橡皮</button>
+              <button type="button" class="cs-tool" id="csDoodleClear">✕ 清空</button>
+            </div>
+            <div class="cs-doodle-colors" id="csDoodleColors"></div>
+          </section>
+
+          <section class="cs-block">
+            <h3>双色预设 <em>PRESETS</em></h3>
+            <div class="cs-presets" id="csPresets"></div>
+          </section>
+
+          <section class="cs-block">
+            <h3>自定义配色 <em>COLORS</em></h3>
+            <div class="cs-colors" id="csColors"></div>
+          </section>
+
+          <p class="cs-note">标签文字与配色实时同步到 3D 磁带模型</p>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="modal-overlay" id="uploadModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>🎼 上传你的编曲</h2>
+      <button class="close-btn" data-close="uploadModal">×</button>
+    </div>
+    <form id="uploadForm" class="upload-form">
+      <div class="form-group">
+        <label>曲目名称 *</label>
+        <input type="text" id="upTitle" required placeholder="例如：午后新闻">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>作者</label>
+          <input type="text" id="upAuthor" placeholder="你的名字">
+        </div>
+        <div class="form-group">
+          <label>专辑/EP</label>
+          <input type="text" id="upAlbum" placeholder="可选">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>主分类 *</label>
+          <select id="upCat" required>
+            <option value="风格">风格</option>
+            <option value="场景">场景</option>
+            <option value="情绪">情绪</option>
+            <option value="地理">地理</option>
+            <option value="功能">功能</option>
+            <option value="季节">季节</option>
+            <option value="实验">实验</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>子分类</label>
+          <input type="text" id="upSubCat" placeholder="如: Jazz / Blues">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>风格标签（逗号分隔）</label>
+        <input type="text" id="upTags" placeholder="如: 爵士, 冷爵士, 萨克斯">
+      </div>
+      <div class="form-group">
+        <label>描述</label>
+        <textarea id="upDesc" rows="3" placeholder="讲讲这首编曲的故事~"></textarea>
+      </div>
+      <div class="form-group">
+        <label>音频文件 *</label>
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="upFile" accept="audio/*" hidden required>
+          <div class="drop-inner">
+            <div class="drop-icon">📁</div>
+            <p>点击或拖拽音频文件到这里</p>
+            <p class="drop-hint">支持 MP3, WAV, OGG, FLAC 等格式</p>
+          </div>
+        </div>
+        <div class="file-preview" id="filePreview"></div>
+      </div>
+      <div class="form-group">
+        <label>封面颜色主题</label>
+        <div class="color-picker">
+          <button type="button" class="color-opt" data-color="cosmic" style="background: linear-gradient(135deg, #667eea, #764ba2);"></button>
+          <button type="button" class="color-opt" data-color="sunset" style="background: linear-gradient(135deg, #f093fb, #f5576c);"></button>
+          <button type="button" class="color-opt" data-color="ocean" style="background: linear-gradient(135deg, #4facfe, #00f2fe);"></button>
+          <button type="button" class="color-opt" data-color="forest" style="background: linear-gradient(135deg, #43e97b, #38f9d7);"></button>
+          <button type="button" class="color-opt" data-color="fire" style="background: linear-gradient(135deg, #fa709a, #fee140);"></button>
+          <button type="button" class="color-opt" data-color="night" style="background: linear-gradient(135deg, #0c3483, #a2b6df);"></button>
+          <button type="button" class="color-opt" data-color="retro" style="background: linear-gradient(135deg, #ff9a9e, #fad0c4);"></button>
+          <button type="button" class="color-opt active" data-color="aurora" style="background: linear-gradient(135deg, #a18cd1, #fbc2eb);"></button>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-cancel" data-close="uploadModal">取消</button>
+        <button type="submit" class="btn btn-submit">🚀 发布编曲</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 详情弹窗 -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal modal-large" id="detailContent">
+    <!-- JS 填充 -->
+  </div>
+</div>
+
+<!-- 关于弹窗 -->
+<div class="modal-overlay" id="aboutModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>🌟 关于 LDK 编曲宇宙</h2>
+      <button class="close-btn" data-close="aboutModal">×</button>
+    </div>
+    <div class="about-content">
+      <p>欢迎来到 <strong>LDK 编曲宇宙</strong> — 一个为编曲人、音乐爱好者打造的开放分享平台。</p>
+      <ul class="about-list">
+        <li>🎸 <strong>全风格覆盖</strong> — Blues、Jazz、Funk、Metal、Synthwave、民乐+Jazz...</li>
+        <li>🎬 <strong>场景配乐</strong> — 沙漠、未来、黑帮、都市、中式、宇宙...</li>
+        <li>💫 <strong>情绪分类</strong> — 热血、悬疑、恋爱、放松、悲伤...</li>
+        <li>🌍 <strong>世界音乐</strong> — 亚、欧、美、非、大洋洲各民族音乐</li>
+        <li>🌳 <strong>曲风树</strong> — 取自「汪叔聊编曲 · 音乐地图」的家族 → 曲风层级</li>
+        <li>📤 <strong>开放上传</strong> — 任何人都可以上传自己的编曲作品</li>
+        <li>📥 <strong>自由下载</strong> — 好音乐应该被分享、被听见</li>
+      </ul>
+      <p class="about-tip">👉 本 Demo 网站已内置示例曲目，点击即可试听与下载！</p>
+    </div>
+  </div>
+</div>
+
+<!-- 全局播放器 -->
+<div class="player-bar" id="playerBar">
+  <div class="player-info">
+    <div class="player-cover" id="playerCover"></div>
+    <div class="player-meta">
+      <div class="player-title" id="playerTitle">未选择曲目</div>
+      <div class="player-author" id="playerAuthor">—</div>
+    </div>
+  </div>
+  <div class="player-controls">
+    <button class="ctrl-btn" id="prevBtn">⏮</button>
+    <button class="ctrl-btn ctrl-play" id="playBtn">▶</button>
+    <button class="ctrl-btn" id="nextBtn">⏭</button>
+  </div>
+  <div class="player-progress">
+    <span id="currentTime">0:00</span>
+    <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+    <span id="totalTime">0:00</span>
+  </div>
+  <div class="player-actions">
+    <button class="ctrl-btn" id="downloadBtn" title="下载当前曲目">⬇</button>
+    <button class="ctrl-btn" id="closePlayer">✕</button>
+  </div>
+  <audio id="audioPlayer"></audio>
+</div>
+
+<!-- 放入磁带盒动画 -->
+<div class="tape-insert-overlay" id="tapeInsertOverlay">
+  <div class="ti-stage">
+    <div class="ti-box">
+      <svg class="ti-box-back" viewBox="0 0 520 340" aria-hidden="true">
+        <defs>
+          <pattern id="tiFloor" width="16" height="16" patternUnits="userSpaceOnUse">
+            <rect width="16" height="16" fill="#a07c52"/>
+            <path d="M0 16H16M16 0V16" stroke="#8c6b45" stroke-width="2"/>
+          </pattern>
+        </defs>
+        <polygon points="150,86 410,46 410,118 150,158" fill="#6b4f33"/>
+        <polygon points="410,46 470,104 470,176 410,118" fill="#5a4029"/>
+        <polygon points="150,86 210,144 210,216 150,158" fill="#5f452c"/>
+        <polygon points="150,158 410,118 470,176 210,216" fill="url(#tiFloor)"/>
+        <polygon points="150,158 410,118 470,176 210,216" fill="#000" opacity=".22"/>
+        <polygon points="150,86 410,46 470,104 210,144" fill="none" stroke="#0b0c0e" stroke-width="8" stroke-linejoin="round"/>
+        <polygon points="158,90 402,55 458,105 214,140" fill="none" stroke="#c8a97c" stroke-width="2" opacity=".55"/>
+      </svg>
+
+      <div class="ti-tape shelf-tape" id="tiTape">
+        <span class="st-screw tl"></span><span class="st-screw tr"></span>
+        <span class="st-screw bl"></span><span class="st-screw br"></span>
+        <div class="st-label">
+          <div class="st-title">—</div>
+          <div class="st-meta">—</div>
+        </div>
+        <div class="st-window"><span class="st-reel"></span><span class="st-reel"></span></div>
+        <div class="st-band"></div>
+      </div>
+
+      <svg class="ti-box-front" viewBox="0 0 520 340" aria-hidden="true">
+        <polygon points="210,144 470,104 470,196 210,236" fill="#8f6a44" stroke="#0b0c0e" stroke-width="4"/>
+        <line x1="210" y1="144" x2="470" y2="104" stroke="#0b0c0e" stroke-width="8"/>
+        <line x1="214" y1="146" x2="466" y2="108" stroke="#c8a97c" stroke-width="2" opacity=".5"/>
+        <text x="338" y="188" text-anchor="middle" font-family="Courier New, monospace" font-size="13" font-weight="700" fill="#2b2014" opacity=".5" transform="rotate(-6.6 338 188)">TAPE CASE · CS-12</text>
+      </svg>
+
+      <div class="ti-lid" id="tiLid">
+        <svg viewBox="0 0 520 340" aria-hidden="true">
+          <polygon points="150,86 410,46 470,104 210,144" fill="#a8845a" stroke="#0b0c0e" stroke-width="6"/>
+          <polygon points="170,92 400,56 456,102 222,138" fill="#b99a6d" stroke="#a07c52" stroke-width="2"/>
+          <polyline points="188,104 392,74 436,104" fill="none" stroke="#e3cdaa" stroke-width="3" opacity=".7"/>
+        </svg>
+      </div>
+    </div>
+    <div class="ti-caption" id="tiCaption">正在放入磁带盒…</div>
+  </div>
+</div>
+
+<script src="genreTree.js"></script>
+<script src="genreSamples.js"></script>
+<script src="script.js"></script>
+<script src="pixelFrame.js"></script>
+<script src="cassetteStudio.js"></script>
+</body>
+</html>
+
+
+
+
