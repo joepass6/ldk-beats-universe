@@ -918,11 +918,14 @@ func _setup_audio() -> void:
 	_thud = _mk_player(stop_s)
 
 	# 试听曲：第一盘 Bossa Nova，第二盘《夜海琴踪》，其余先沿用第一首
-	_music_a = load("res://audio/track.mp3")
-	_music_b = load("res://audio/track2.ogg")
-	if _music_a != null:
-		_music = _mk_player(_music_a)
-		_music.volume_db = -10.0
+	# Web 上音频由站点的 <audio> 直接播放，不需要把整首曲子打进 pck（省 7MB）；
+	# 桌面端仍从项目内加载，保证编辑器/本地运行时行为不变。
+	if not OS.has_feature("web"):
+		_music_a = load("res://audio/track.mp3")
+		_music_b = load("res://audio/track2.ogg")
+		if _music_a != null:
+			_music = _mk_player(_music_a)
+			_music.volume_db = -10.0
 
 # 播放状态：试听曲 + 走带底噪跟随机内播放；停/出仓时停住（不清零）
 # ---------------- 走带按键 ----------------
