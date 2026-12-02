@@ -1,6 +1,6 @@
 ﻿extends Node2D
 # 复古像素风「磁带选择」界面（640x360 逻辑分辨率，整数倍放大）
-# 交互：开合盒盖、左右键/点击选带、PREV/NEXT、LOAD 进度、ESC/CANCEL 退出、
+# 交互：开合盒盖、左右键/点击选带、右键/Delete 删除磁带、拖拽装带、
 # 拖磁带到收录机装入（跟随鼠标、磁带仓高亮、换带滑动、播放）
 
 const Shared := preload("res://shared.gd")
@@ -432,7 +432,12 @@ func _on_press(p: Vector2) -> void:
 		$Scanlines.visible = not $Scanlines.visible
 		queue_redraw()
 		return
-	# 磁带仓交互（走带键/底栏已删）：点机内磁带 = 播放/暂停；点仓门其它区域 = 出仓
+	# 走带键：倒带 / 播放 / 停止 / 快进 / 弹出
+	for i in range(5):
+		if _in(p, Rect2(u + Vector2(380 + i * 38, 174), Vector2(34, 18))):
+			_transport(i)
+			return
+	# 磁带仓交互：点机内磁带 = 播放/暂停；点仓门其它区域 = 出仓
 	var bay := Rect2(u + Vector2(380, 86), Vector2(226, 56))
 	if _in(p, bay):
 		if _deck_tape != null:
@@ -717,6 +722,29 @@ window.__ldkTapeStop = function () {
   var a = window.__ldkTapeAudio;
   if (a) { a.pause(); try { a.currentTime = 0; } catch (e) {} }
 };
+window.__ldkTapeSeek = function (d) {
+  var a = window.__ldkTapeAudio;
+  if (!a) return 'none';
+  try {
+    var canSeek = a.seekable && a.seekable.length > 0 && a.seekable.end(0) > 0.5;
+    if (!canSeek) return 'noseek';
+    var dur = isFinite(a.duration) ? a.duration : a.currentTime + d;
+    a.currentTime = Math.max(0, Math.min(dur, a.currentTime + d));
+    return 'ok';
+  } catch (e) { return 'err'; }
+};
+window.__ldkTapeFF = function () {
+  var a = window.__ldkTapeAudio;
+  if (!a) return;
+  try {
+    a.playbackRate = 4;
+    if (a.paused) a.play().catch(function () {});
+    clearTimeout(window.__ldkTapeFFT);
+    window.__ldkTapeFFT = setTimeout(function () {
+      try { a.playbackRate = 1; } catch (e) {}
+    }, 1500);
+  } catch (e) {}
+};
 """)
 
 # 把存储的音频地址解析成可播 URL：站内相对路径按当前站点补全
@@ -897,6 +925,68 @@ func _setup_audio() -> void:
 		_music.volume_db = -10.0
 
 # 播放状态：试听曲 + 走带底噪跟随机内播放；停/出仓时停住（不清零）
+# ---------------- 走带按键 ----------------
+func _transport(i: int) -> void:
+	_ui.flash_transport(i)
+	match i:
+		0:  # 倒带
+			if _deck_tape == null:
+				_sfx("beep")
+				return
+			_sfx("rewind")
+			# 服务器不支持 Range 时无法 seek，退化为“回到开头”
+			if _seek_by(-10.0) != "ok":
+				_restart_track()
+		1:  # 播放 / 继续
+			if _deck_tape == null:
+				_sfx("beep")
+				return
+			_set_playing(true)
+			_sfx("clunk")
+		2:  # 停止（回到开头）
+			_set_playing(false)
+			if _web_audio:
+				JavaScriptBridge.eval("window.__ldkTapeStop && window.__ldkTapeStop()")
+			_sfx("stop")
+		3:  # 快进
+			if _deck_tape == null:
+				_sfx("beep")
+				return
+			_sfx("rewind")
+			# 不支持 seek 时用 4 倍速短暂快进
+			if _seek_by(10.0) != "ok" and _web_audio:
+				JavaScriptBridge.eval("window.__ldkTapeFF && window.__ldkTapeFF()")
+				if not _ui.playing:
+					_ui.playing = true
+					_ui.queue_redraw()
+		4:  # 弹出
+			if _deck_tape != null:
+				_eject_sequence()
+			else:
+				_ui.eject_anim()
+				_sfx("eject")
+
+func _restart_track() -> void:
+	var was_playing := _ui.playing
+	if _web_audio:
+		JavaScriptBridge.eval("window.__ldkTapeStop && window.__ldkTapeStop()")
+		if was_playing:
+			JavaScriptBridge.eval("window.__ldkTapeResume && window.__ldkTapeResume()")
+	elif _music != null:
+		_music.seek(0.0)
+		if _music_paused:
+			_music.stream_paused = false
+			_music_paused = false
+
+func _seek_by(d: float) -> String:
+	if _web_audio:
+		var r = JavaScriptBridge.eval("window.__ldkTapeSeek ? window.__ldkTapeSeek(%s) : 'none'" % str(d))
+		return String(r)
+	elif _music != null:
+		_music.seek(maxf(0.0, _music.get_playback_position() + d))
+		return "ok"
+	return "none"
+
 func _set_playing(on: bool) -> void:
 	_ui.playing = on
 	if not on and _insert != null and _insert.playing:

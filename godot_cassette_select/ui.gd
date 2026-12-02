@@ -26,6 +26,8 @@ var box_count := 0       # 盒内磁带总数（由 main 写入）
 var checkout_dialog := false    # 结账确认面板
 var remove_dialog := false      # 删除磁带确认面板
 var remove_name := "---"        # 待删除磁带名称（由 main 写入）
+var flash_btn := -1             # 走带键按下反馈：-1 = 无
+var flash_t := 0.0
 var _t := 0.0
 var _lvl := [0.55, 0.45]
 
@@ -45,11 +47,21 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
+	if flash_t > 0.0:
+		flash_t -= delta
+		if flash_t <= 0.0:
+			flash_btn = -1
+			queue_redraw()
 	if playing:
 		_t += delta
 		_lvl[0] = clamp(0.45 + 0.30 * sin(_t * 9.0) + 0.20 * sin(_t * 23.0), 0.0, 1.0)
 		_lvl[1] = clamp(0.35 + 0.30 * sin(_t * 7.0 + 1.7) + 0.20 * sin(_t * 19.0 + 0.5), 0.0, 1.0)
 		queue_redraw()
+
+func flash_transport(i: int) -> void:
+	flash_btn = i
+	flash_t = 0.16
+	queue_redraw()
 
 func set_bay_highlight(on: bool) -> void:
 	if bay_hi == on:
@@ -250,8 +262,45 @@ func _preview() -> void:
 	_meters(px + 12.0, py + 82.0)
 	_counter(px + 138.0, py + 80.0)
 	_knob(px + 214.0, py + 108.0)
-	# 走带键已移除：出仓 = 点仓门，播放/暂停 = 点机内磁带（印字提示替代空档）
-	_text("TAPE: PLAY   DOOR: EJECT", px + 16, py + 110, 1, Color("4a4436"))
+	# 走带按键：倒带 / 播放 / 停止 / 快进 / 弹出
+	_transport(px + 10.0, py + 108.0)
+
+# ---------------- 走带按键 ----------------
+func _transport(x: float, y: float) -> void:
+	var bw := 34.0
+	var gap := 4.0
+	for i in range(5):
+		_deck_btn(x + i * (bw + gap), y, bw, 18.0, i)
+
+func _deck_btn(x: float, y: float, w: float, h: float, i: int) -> void:
+	var down := flash_btn == i
+	var fill: Color = Shared.C_GRAYBTN_D if down else Shared.C_GRAYBTN
+	_rect(x + 1, y, w - 2, h, fill)
+	_rect(x, y + 1, w, h - 2, fill)
+	_frame(x, y, w, h, Shared.OUT)
+	if not down:
+		_rect(x + 2, y + 1, w - 4, 1, Color("cdc5ac"))
+	var cx := x + w * 0.5
+	var cy := y + h * 0.5 + (1.0 if down else 0.0)
+	match i:
+		0:  # REW
+			_tri(Vector2(cx + 1, cy), Vector2(cx + 7, cy - 5), Vector2(cx + 7, cy + 5), Shared.C_INK)
+			_tri(Vector2(cx - 7, cy), Vector2(cx - 1, cy - 5), Vector2(cx - 1, cy + 5), Shared.C_INK)
+		1:  # PLAY
+			if playing:
+				_rect(x + 2, y + 1, w - 4, 2, Shared.C_GREEN)
+			_tri(Vector2(cx - 3, cy - 5), Vector2(cx - 3, cy + 5), Vector2(cx + 6, cy), Shared.C_GREEN if playing else Shared.C_INK)
+		2:  # STOP
+			_rect(cx - 4, cy - 4, 8, 8, Shared.C_INK)
+		3:  # FF
+			_tri(Vector2(cx - 7, cy), Vector2(cx - 1, cy - 5), Vector2(cx - 1, cy + 5), Shared.C_INK)
+			_tri(Vector2(cx - 1, cy), Vector2(cx + 5, cy - 5), Vector2(cx + 5, cy + 5), Shared.C_INK)
+		4:  # EJECT
+			_tri(Vector2(cx, cy - 6), Vector2(cx - 6, cy + 2), Vector2(cx + 6, cy + 2), Shared.C_INK)
+			_rect(cx - 6, cy + 3, 12, 3, Shared.C_INK)
+
+func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([a, b, c]), col)
 
 func _cassette(x: float, y: float, w: float, h: float) -> void:
 	var oy := bump_y
