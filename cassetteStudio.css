@@ -102,7 +102,7 @@
   position:relative;
   width:var(--W); height:var(--H);
   transform-style:preserve-3d;
-  transform:scale(var(--cs-scale)) rotateX(var(--rx,-13deg)) rotateY(var(--ry,-18deg));
+  transform:translate3d(var(--mx,0px), var(--my,0px), 0) scale(var(--cs-scale)) rotateX(var(--rx,-13deg)) rotateY(var(--ry,-18deg));
   will-change:transform;
 }
 
@@ -125,9 +125,6 @@
   transform:translate(-50%,-50%) translateZ(var(--z,0px));
   pointer-events:none;
 }
-
-/* 贴图皮肤：卷盘已烘焙进纹理，隐藏实时卷盘层 */
-.cs-shell.tex-mode .cs-reels{ display:none; }
 
 /* --- 卷盘（实时配色 + 缓慢转动） --- */
 .cs-reels{
@@ -262,15 +259,15 @@
   background:#121316;
   box-shadow:0 2px 0 #000, inset 0 0 0 2px #4f86b0;
 }
-.cs-preset-tex{
+.cs-preset-sw{
   flex:0 0 auto;
-  width:46px; height:29px;
-  object-fit:cover;
+  width:26px; height:30px;
+  display:grid; grid-template-rows:1fr 1fr;
   border:2px solid var(--cs-ink);
-  border-radius:3px;
-  background:#15161a;
+  background:#000;
 }
-.cs-preset.active .cs-preset-tex{ border-color:#e9e2cf; }
+.cs-preset.active .cs-preset-sw{ border-color:#e9e2cf; }
+.cs-preset-sw i{ display:block; }
 .cs-preset-txt{
   display:flex; flex-direction:column; gap:3px;
   min-width:0;

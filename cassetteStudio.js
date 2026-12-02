@@ -15,44 +15,44 @@
   const ART_W = 660, ART_H = 420, TAU = Math.PI * 2, RAD = 26;
   const KEYS = ['shell', 'label', 'face', 'reel', 'bar', 'ink'];
 
-  // --- 十二款磁带贴图（从参考图逐盘拆出的独立皮肤，顺序为原图从左到右、从上到下） ---
+  // --- 十二款磁带样式（取自参考图） ---
   const PRESETS = [
-    { name: '午夜黑红', code: 'MIDNIGHT 01', tex: 'tape-skins/tape_01.png',
-      colors: { shell: '#1b1b1e', label: '#f3e7c8', face: '#d65e50', reel: '#ad9f93', bar: '#f1ead2', ink: '#101418' },
-      text: { tag: 'A  SIDE', brand: 'AUDIO TAPE', num: '60', sub: '2X30 MIN' } },
-    { name: '奶油酒红', code: 'BURGUNDY 02', tex: 'tape-skins/tape_02.png',
-      colors: { shell: '#d8d2bd', label: '#fbf0cd', face: '#4c2b26', reel: '#a09c8b', bar: '#4c2b26', ink: '#391e1b' },
-      text: { tag: 'A  INDEX', brand: 'STEREO CASSETTE', num: '90', sub: '2X45 MIN' } },
-    { name: '黑橄榄', code: 'OLIVE 03', tex: 'tape-skins/tape_03.png',
-      colors: { shell: '#1a1a1e', label: '#fbf0cd', face: '#a7ad6d', reel: '#949570', bar: '#1a1a1e', ink: '#0d0e12' },
-      text: { tag: 'B  SIDE', brand: 'LOW NOISE', num: '90', sub: '2X45 MIN' } },
-    { name: '银白大卷', code: 'SILVER 04', tex: 'tape-skins/tape_04.png',
-      colors: { shell: '#d8d7d1', label: '#fbf0cf', face: '#979790', reel: '#423434', bar: '#d4d6cf', ink: '#150e0f' },
-      text: { tag: 'B  INDEX', brand: 'STEREO', num: '60', sub: '2X30 MIN', io: true } },
-    { name: '黑胶大卷', code: 'BIG REEL 05', tex: 'tape-skins/tape_05.png',
-      colors: { shell: '#17171b', label: '#faf0d1', face: '#1d0f13', reel: '#979e98', bar: '#101318', ink: '#0b0c0e' },
-      text: { tag: 'B  SIDE', brand: 'STEREO CASSETTE', num: '60', sub: '2X30 MIN' } },
-    { name: '蓝带银壳', code: 'BLUE 06', tex: 'tape-skins/tape_06.png',
-      colors: { shell: '#d8d7d1', label: '#fdf0cd', face: '#3d567a', reel: '#b0b2ae', bar: '#3d567a', ink: '#171e2f' },
-      text: { tag: 'A  INDEX', brand: 'INDEX', num: '90', sub: '2X45 MIN' } },
-    { name: '朱红黑面', code: 'VERMILION 07', tex: 'tape-skins/tape_07.png',
-      colors: { shell: '#f15148', label: '#fcf2d2', face: '#131518', reel: '#b8ada2', bar: '#e2483f', ink: '#0f0a0c' },
-      text: { tag: 'B  SIDE', brand: 'AUDIO', num: '60', sub: '2X30 MIN', band: 'NOISE REDUCTION' } },
-    { name: '湖蓝米白', code: 'LAKE 08', tex: 'tape-skins/tape_08.png',
-      colors: { shell: '#1a1a1e', label: '#fdf1cf', face: '#52a7cd', reel: '#77a2b3', bar: '#52a7cd', ink: '#0b0a0e' },
-      text: { tag: 'A  INDEX', brand: 'STEREO', num: '90', sub: '2X45 MIN', hatch: true } },
-    { name: '黑胶白卷', code: 'GRAPHITE 09', tex: 'tape-skins/tape_09.png',
-      colors: { shell: '#141418', label: '#ede8d3', face: '#1c1418', reel: '#adb1ad', bar: '#101318', ink: '#120c0f' },
-      text: { tag: 'B  SIDE', brand: 'LOW NOISE', num: '60', sub: '2X30 MIN', hatch: true } },
-    { name: '黑底红带', code: 'RED BAND 10', tex: 'tape-skins/tape_10.png',
-      colors: { shell: '#17171b', label: '#fcefcb', face: '#c84a42', reel: '#817e79', bar: '#c84a42', ink: '#0b0d10' },
-      text: { tag: 'A  SIDE', brand: 'AUDIO TAPE', num: '90', sub: '2X45 MIN' } },
-    { name: '奶油砖红', code: 'TERRACOTTA 11', tex: 'tape-skins/tape_11.png',
-      colors: { shell: '#ead4ab', label: '#fbf1cd', face: '#cd6253', reel: '#c1ab91', bar: '#cd6253', ink: '#0e1115' },
-      text: { tag: 'A  INDEX', brand: 'STEREO CASSETTE', num: '90', sub: '2X45 MIN' } },
-    { name: '黑胶香槟', code: 'CHAMPAGNE 12', tex: 'tape-skins/tape_12.png',
-      colors: { shell: '#141418', label: '#fdf6de', face: '#ddc6ab', reel: '#6c5f5e', bar: '#d04a44', ink: '#0e0f12' },
-      text: { tag: 'A  SIDE', brand: 'AUDIO TAPE', num: '90', sub: '2X45 MIN' } }
+    { name: '荧光洋红', code: 'MAGENTA 01', pair: ['#e13a9c', '#f6eaf2'],
+      colors: { shell: '#e13a9c', label: '#f6eaf2', face: '#cf2f8d', reel: '#f2ecdf', bar: '#241a22', ink: '#2b0f20' },
+      text: { tag: 'A  SIDE', brand: 'AUDIO TAPE', num: '90', sub: '2X45 MIN', hatch: true } },
+    { name: '奶油橄榄', code: 'CREAM 02', pair: ['#d9d3bb', '#e8832d'],
+      colors: { shell: '#d9d3bb', label: '#f5f0e3', face: '#e8832d', reel: '#efe6d2', bar: '#e8832d', ink: '#2b2418' },
+      text: { tag: 'STEREO', brand: 'STEREO CASSETTE', side: 'A  SIDE', io: true } },
+    { name: '朱红橙', code: 'RED 03', pair: ['#d63b2b', '#e7a11d'],
+      colors: { shell: '#d63b2b', label: '#f7f1e2', face: '#e7a11d', reel: '#f0e6d2', bar: '#17110f', ink: '#1d1210' },
+      text: { tag: 'AUDIO', brand: 'AUDIO', side: 'A  SIDE', num: '90', sub: '2X45 MIN', band: 'NOISE REDUCTION' } },
+    { name: '葡萄紫黄', code: 'VIOLET 04', pair: ['#8c3fc6', '#f0c63c'],
+      colors: { shell: '#8c3fc6', label: '#f0c63c', face: '#7a35ad', reel: '#f5efe2', bar: '#f0c63c', ink: '#241033' },
+      text: { tag: 'INDEX', brand: 'AUDIO TAPE', num: '90', sub: '2X45 MIN' } },
+    { name: '森林绿', code: 'GREEN 05', pair: ['#3f8f43', '#efe9d8'],
+      colors: { shell: '#3f8f43', label: '#efe9d8', face: '#efe9d8', reel: '#e7e0cd', bar: '#efe9d8', ink: '#1d2a1a' },
+      text: { tag: 'STUDIO QUALITY', brand: 'STEREO CASSETTE', side: 'A  SIDE', io: true } },
+    { name: '天空蓝白', code: 'BLUE 06', pair: ['#4a63c8', '#f4f3ee'],
+      colors: { shell: '#4a63c8', label: '#f4f3ee', face: '#3f55b4', reel: '#f4f3ee', bar: '#1d2350', ink: '#171c3a' },
+      text: { tag: 'A  INDEX', brand: 'STEREO', num: '60', sub: '2X30 MIN', band: 'LOW NOISE' } },
+    { name: '湖蓝明黄', code: 'YELLOW 07', pair: ['#2f56c8', '#f0c63c'],
+      colors: { shell: '#2f56c8', label: '#f0c63c', face: '#2244b0', reel: '#f5d24a', bar: '#f0c63c', ink: '#101a3c' },
+      text: { tag: 'A  INDEX', brand: 'INDEX', num: '60', sub: '2X30 MIN', hatch: true } },
+    { name: '石墨黑', code: 'GRAPHITE 08', pair: ['#3c3c40', '#e9e5da'],
+      colors: { shell: '#3c3c40', label: '#e9e5da', face: '#4a4a4f', reel: '#d8d3c6', bar: '#232327', ink: '#121214' },
+      text: { tag: 'A  INDEX', brand: 'LOW NOISE', hatch: true } },
+    { name: '珊瑚红', code: 'CORAL 09', pair: ['#e2575a', '#f7f4ec'],
+      colors: { shell: '#e2575a', label: '#f7f4ec', face: '#d94549', reel: '#f7f4ec', bar: '#f7f4ec', ink: '#3a1416' },
+      text: { tag: 'NOISE REDUCTION', brand: 'REDUCTION', num: '90', sub: '2X45 MIN' } },
+    { name: '琥珀橙', code: 'AMBER 10', pair: ['#e79a2e', '#f3ecd9'],
+      colors: { shell: '#e79a2e', label: '#f3ecd9', face: '#d98a20', reel: '#f3ecd9', bar: '#d9532b', ink: '#2e1c0a' },
+      text: { tag: 'STEREO', brand: 'STEREO CASSETTE', num: '90', sub: '2X30 MIN', hatch: true } },
+    { name: '透明灰', code: 'CLEAR 11', pair: ['#ccd1d3', '#f4f4f2'],
+      colors: { shell: '#ccd1d3', label: '#f4f4f2', face: '#c2c8cb', reel: '#eceae4', bar: '#b6bdc0', ink: '#2f3438' },
+      text: { tag: 'A  INDEX', brand: 'CLEAR', side: 'A  SIDE', io: true } },
+    { name: '青绿黄', code: 'TEAL 12', pair: ['#1f9c8f', '#f0c63c'],
+      colors: { shell: '#1f9c8f', label: '#f0c63c', face: '#178a7f', reel: '#f0c63c', bar: '#efc63a', ink: '#0d2a26' },
+      text: { tag: 'STUDIO QUALITY', brand: 'STEREO CASSETTE', side: 'A  INDEX', hatch: true, io: true } }
   ];
 
   const COLOR_DEFS = [
@@ -67,7 +67,6 @@
   const state = {
     colors: Object.assign({}, PRESETS[0].colors),
     text: PRESETS[0].text,
-    tex: PRESETS[0].tex,
     label: { title: '', artist: '', no: '', genre: '', length: '', bpm: '', key: '', date: '' }
   };
 
@@ -375,21 +374,10 @@
 
     front.style.backgroundImage = `url(${art.toDataURL('image/png')})`;
     front.style.backgroundColor = c.shell;
-    shellEl.classList.remove('tex-mode');
-  }
-
-  // 贴图皮肤：直接使用从参考图拆出的整盘正面纹理，卷盘已烘焙在图里
-  function applySkin() {
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    const c = state.colors;
-    front.style.backgroundImage = `url(${state.tex})`;
-    front.style.backgroundColor = c.shell;
-    shellEl.classList.add('tex-mode');
   }
 
   let rafId = 0;
   function schedulePaint() {
-    if (state.tex) { applySkin(); return; }
     if (rafId) return;
     rafId = requestAnimationFrame(() => { rafId = 0; paint(); });
   }
@@ -426,12 +414,14 @@
     btn.className = 'cs-preset';
     btn.dataset.index = String(i);
     btn.innerHTML =
-      `<img class="cs-preset-tex" src="${p.tex}" alt="${p.name}" loading="lazy">` +
+      `<span class="cs-preset-sw">` +
+        `<i style="background:${p.pair[0]}"></i>` +
+        `<i style="background:${p.pair[1]}"></i>` +
+      `</span>` +
       `<span class="cs-preset-txt"><b>${p.name}</b><em>${p.code}</em></span>`;
     btn.addEventListener('click', () => {
       state.colors = Object.assign({}, p.colors);
       state.text = p.text;
-      state.tex = p.tex;
       sync();
     });
     presetsEl.appendChild(btn);
@@ -446,7 +436,6 @@
       `<span class="cs-color-hex" data-hex="${def.key}">${state.colors[def.key]}</span>`;
     row.querySelector('input').addEventListener('input', e => {
       state.colors[def.key] = e.target.value;
-      state.tex = '';   // 改色即切回可编辑矢量外壳
       sync();
     });
     colorsEl.appendChild(row);
@@ -465,9 +454,7 @@
     if (!inp) return;
     inp.addEventListener('input', () => {
       state.label[k] = inp.value;
-      state.tex = '';   // 写标签文字即切回可编辑矢量外壳
       schedulePaint();
-      updateBadge();
     });
   });
 
@@ -511,8 +498,6 @@
     dctx.arc(p.x, p.y, doodleTool === 'eraser' ? 13 : 4.5, 0, TAU);
     dctx.fill();
     dctx.globalCompositeOperation = 'source-over';
-    state.tex = '';   // 涂鸦需要矢量外壳承载
-    updateBadge();
     schedulePaint();
   }
   function doodleLine(a, b) {
@@ -524,8 +509,6 @@
     dctx.lineTo(b.x, b.y);
     dctx.stroke();
     dctx.globalCompositeOperation = 'source-over';
-    state.tex = '';
-    updateBadge();
     schedulePaint();
   }
 
@@ -695,23 +678,8 @@
 
   function matchPreset() {
     return PRESETS.findIndex(p =>
-      p.tex === state.tex &&
       KEYS.every(k => String(p.colors[k]).toLowerCase() === String(state.colors[k]).toLowerCase())
     );
-  }
-
-  // 预设按钮高亮 + 顶部徽标：贴图皮肤 / 自定义矢量外壳
-  function updateBadge() {
-    const idx = matchPreset();
-    presetsEl.querySelectorAll('.cs-preset').forEach(b => {
-      b.classList.toggle('active', Number(b.dataset.index) === idx);
-    });
-    if (!badgeEl) return;
-    if (idx >= 0) {
-      badgeEl.textContent = `SKIN ${String(idx + 1).padStart(2, '0')} · ${PRESETS[idx].name}`;
-    } else {
-      badgeEl.textContent = 'CUSTOM · 自定义矢量外壳';
-    }
   }
 
   function sync() {
@@ -728,34 +696,88 @@
       el.textContent = String(state.colors[el.dataset.hex]).toUpperCase();
     });
 
-    updateBadge();
+    const idx = matchPreset();
+    presetsEl.querySelectorAll('.cs-preset').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.index) === idx);
+    });
+    if (badgeEl) {
+      badgeEl.textContent = idx >= 0
+        ? `PRESET ${String(idx + 1).padStart(2, '0')} · ${PRESETS[idx].name}`
+        : 'CUSTOM · 自定义配色';
+    }
     paintLayers();
     syncDoodleColors();
-    if (state.tex) applySkin(); else schedulePaint();
+    schedulePaint();
   }
 
-  // ---------- 3D 旋转 ----------
+  // ---------- 3D 旋转 / 光标跟随 ----------
   const DEFAULT_RX = 12, DEFAULT_RY = -18;
   let rx = DEFAULT_RX, ry = DEFAULT_RY;
+  let mx = 0, my = 0;
+  let targetRx = DEFAULT_RX, targetRy = DEFAULT_RY, targetMx = 0, targetMy = 0;
+  let followRaf = 0;
   function applyRotation() {
     rig.style.setProperty('--rx', rx.toFixed(2) + 'deg');
     rig.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+    rig.style.setProperty('--mx', mx.toFixed(2) + 'px');
+    rig.style.setProperty('--my', my.toFixed(2) + 'px');
+  }
+
+  // 磁带跟随光标：指针在舞台内移动时，整盘向光标方向轻微位移并转向，移出后回正
+  function followTick() {
+    followRaf = 0;
+    const drx = targetRx - rx, dry = targetRy - ry;
+    const dmx = targetMx - mx, dmy = targetMy - my;
+    if (Math.abs(drx) < 0.04 && Math.abs(dry) < 0.04 &&
+        Math.abs(dmx) < 0.04 && Math.abs(dmy) < 0.04) {
+      rx = targetRx; ry = targetRy; mx = targetMx; my = targetMy;
+      applyRotation();
+      return;
+    }
+    rx += drx * 0.16; ry += dry * 0.16;
+    mx += dmx * 0.16; my += dmy * 0.16;
+    applyRotation();
+    followRaf = requestAnimationFrame(followTick);
+  }
+  function followTo(tx, ty, tmx, tmy) {
+    targetRx = tx; targetRy = ty; targetMx = tmx; targetMy = tmy;
+    if (!followRaf) followRaf = requestAnimationFrame(followTick);
   }
 
   let drag = null;
   scene.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== undefined) return;
+    if (followRaf) { cancelAnimationFrame(followRaf); followRaf = 0; }
+    targetRx = rx; targetRy = ry;
     drag = { x: e.clientX, y: e.clientY, rx, ry, id: e.pointerId };
     scene.classList.add('dragging');
     try { scene.setPointerCapture(e.pointerId); } catch (_) {}
   });
   scene.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    ry = clamp(drag.ry + dx * 0.30, -46, 10);
-    rx = clamp(drag.rx + dy * 0.24, -6, 34);
-    applyRotation();
+    if (drag && e.pointerId === drag.id) {
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      ry = clamp(drag.ry + dx * 0.30, -46, 10);
+      rx = clamp(drag.rx + dy * 0.24, -6, 34);
+      targetRx = rx; targetRy = ry;
+      applyRotation();
+      return;
+    }
+    if (drag) return;
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    const rect = scene.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = clamp((e.clientX - rect.left) / rect.width, 0, 1) - 0.5;
+    const ny = clamp((e.clientY - rect.top) / rect.height, 0, 1) - 0.5;
+    followTo(
+      clamp(DEFAULT_RX + ny * 14, -6, 34),
+      clamp(DEFAULT_RY + nx * 20, -46, 10),
+      nx * 80,
+      ny * 52
+    );
+  });
+  scene.addEventListener('pointerleave', () => {
+    if (!drag) followTo(DEFAULT_RX, DEFAULT_RY, 0, 0);
   });
   function endDrag(e) {
     if (!drag) return;
@@ -766,7 +788,9 @@
   scene.addEventListener('pointerup', endDrag);
   scene.addEventListener('pointercancel', endDrag);
   scene.addEventListener('dblclick', () => {
-    rx = DEFAULT_RX; ry = DEFAULT_RY;
+    if (followRaf) { cancelAnimationFrame(followRaf); followRaf = 0; }
+    rx = DEFAULT_RX; ry = DEFAULT_RY; mx = 0; my = 0;
+    targetRx = DEFAULT_RX; targetRy = DEFAULT_RY; targetMx = 0; targetMy = 0;
     applyRotation();
   });
 

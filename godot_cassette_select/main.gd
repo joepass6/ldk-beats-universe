@@ -967,7 +967,7 @@ func _transport(i: int) -> void:
 				_sfx("eject")
 
 func _restart_track() -> void:
-	var was_playing := _ui.playing
+	var was_playing: bool = _ui.playing
 	if _web_audio:
 		JavaScriptBridge.eval("window.__ldkTapeStop && window.__ldkTapeStop()")
 		if was_playing:
