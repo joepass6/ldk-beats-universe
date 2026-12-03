@@ -26,11 +26,23 @@
 <div class="main-container">
 
   <!-- 视图切换 -->
-  <nav class="view-tabs">
-    <button class="view-tab active" data-view="tape">📼 磁带盒</button>
-    <button class="view-tab" data-view="studio">🎛 磁带工坊</button>
-    <button class="view-tab" data-view="library">📚 编曲库</button>
-    <button class="view-tab" data-view="genre">🌳 曲风树</button>
+  <nav class="view-tabs" role="tablist" aria-label="主导航">
+    <button class="view-tab active" data-view="tape" role="tab" aria-selected="true">
+      <span class="vt-ico" aria-hidden="true"><svg viewBox="0 0 20 20"><path fill="currentColor" fill-rule="evenodd" d="M2 3h16v3H2zM3 8h14v9H3zM5 10h2v5H5zM9 10h2v5H9zM13 10h2v5h-2z"/></svg></span>
+      <span class="vt-text">磁带盒</span>
+    </button>
+    <button class="view-tab" data-view="studio" role="tab" aria-selected="false">
+      <span class="vt-ico" aria-hidden="true"><svg viewBox="0 0 20 20"><path fill="currentColor" fill-rule="evenodd" d="M1 6h10v10H1zM3 8h6v3H3zM3 13h2v2H3zM7 13h2v2H7z"/><path fill="currentColor" d="M12 2h6v4h-6zM15 6h2v6h-2zM14 12h4v2h-4z"/></svg></span>
+      <span class="vt-text">磁带工坊</span>
+    </button>
+    <button class="view-tab" data-view="library" role="tab" aria-selected="false">
+      <span class="vt-ico" aria-hidden="true"><svg viewBox="0 0 20 20"><path fill="currentColor" fill-rule="evenodd" d="M2 3h16v2H2zM2 17h16v2H2zM3 6h4v9H3zM8 5h4v10H8zM13 7h4v8h-4zM4 8h2v2H4zM9 7h2v2H9zM14 9h2v2h-2z"/></svg></span>
+      <span class="vt-text">编曲库</span>
+    </button>
+    <button class="view-tab" data-view="genre" role="tab" aria-selected="false">
+      <span class="vt-ico" aria-hidden="true"><svg viewBox="0 0 20 20"><path fill="currentColor" d="M9 6h2v12H9zM4 7h5v2H4zM2 4h4v5H2zM11 11h5v2h-5zM15 8h4v5h-4zM8 2h4v4H8z"/></svg></span>
+      <span class="vt-text">曲风树</span>
+    </button>
   </nav>
 
   <!-- ===== 视图一：编曲库 · 磁带货架 ===== -->

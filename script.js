@@ -348,6 +348,93 @@ function toast(msg) {
   }, 2200);
 }
 
+// ===== 全站机械音效（Web Audio 合成；首次手势解锁音频上下文） =====
+const LDK_SFX = (() => {
+  let ctx = null;
+  let unlocked = false;
+
+  function ac() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { ctx = new AC(); } catch (err) { return null; }
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  // 浏览器自动播放策略：首次点击/触摸/按键时点亮音频，之后所有音效立即可用
+  function unlock() {
+    const c = ac();
+    if (!c || unlocked) return;
+    unlocked = true;
+    try {
+      const b = c.createBuffer(1, 1, 22050);
+      const s = c.createBufferSource();
+      s.buffer = b;
+      s.connect(c.destination);
+      s.start(0);
+    } catch (err) {}
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(ev => {
+    window.addEventListener(ev, unlock, { passive: true });
+  });
+
+  function muted() {
+    return localStorage.getItem('ldk_sfx_muted') === '1';
+  }
+
+  function tone(freq, dur, type, vol, delay) {
+    if (muted()) return;
+    const c = ac();
+    if (!c) return;
+    const t0 = c.currentTime + (delay || 0);
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = type || 'square';
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(c.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+
+  function noise(dur, vol, freq, delay) {
+    if (muted()) return;
+    const c = ac();
+    if (!c) return;
+    const t0 = c.currentTime + (delay || 0);
+    const len = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const filter = c.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq || 900;
+    filter.Q.value = 1.2;
+    const g = c.createGain();
+    g.gain.value = vol || 0.08;
+    src.connect(filter).connect(g).connect(c.destination);
+    src.start(t0);
+  }
+
+  return {
+    unlock,
+    click() { tone(1600, 0.025, 'square', 0.035); noise(0.02, 0.03, 1400); },
+    pick() { tone(1180, 0.03, 'square', 0.028); noise(0.035, 0.045, 1000); },
+    drop() {
+      noise(0.045, 0.075, 900);
+      tone(150, 0.1, 'sine', 0.08, 0.03);
+      tone(980, 0.035, 'square', 0.03, 0.13);
+    },
+    remove() { noise(0.05, 0.075, 700); tone(110, 0.11, 'sine', 0.07, 0.02); },
+    reject() { tone(140, 0.08, 'square', 0.05); tone(98, 0.12, 'square', 0.045, 0.07); }
+  };
+})();
+
 // 颜色主题
 const COLORS = {
   cosmic: 'linear-gradient(135deg, #667eea, #764ba2)',
@@ -480,6 +567,7 @@ function renderTapeBoxPanel() {
 
   slots.querySelectorAll('.tbp-slot.filled').forEach(el => {
     el.addEventListener('dragstart', e => {
+      LDK_SFX.pick();
       try {
         e.dataTransfer.setData('text/plain', 'box:' + el.dataset.boxId);
         e.dataTransfer.effectAllowed = 'move';
@@ -492,6 +580,7 @@ function renderTapeBoxPanel() {
       document.body.classList.remove('box-drag-out');
     });
     el.addEventListener('click', () => {
+      LDK_SFX.click();
       const track = musicLibrary.find(t => t.id === el.dataset.boxId);
       if (track) openDetail(track);
       else toast('这盘磁带已不在编曲库里');
@@ -565,14 +654,20 @@ function initTapeBoxPanel() {
     const id = data.startsWith('shelf:') ? data.slice(6) : data;
     const track = musicLibrary.find(t => t.id === id);
     if (!track) return;
-    if (readTapeBox().length >= TAPE_BOX_MAX) { toast('磁带盒已满（最多 12 盘）'); return; }
+    if (readTapeBox().length >= TAPE_BOX_MAX) {
+      LDK_SFX.reject();
+      toast('磁带盒已满（最多 12 盘）');
+      return;
+    }
     const before = readTapeBox().length;
     addToTapeBox(track, { deferSwitch: true });
     if (readTapeBox().length > before) {
+      LDK_SFX.drop();
       selectedShelfId = null;
       toast('已放入磁带盒');
       render();
     } else {
+      LDK_SFX.reject();
       toast('这盘已经在磁带盒里了');
     }
   });
@@ -601,6 +696,7 @@ function initTapeBoxPanel() {
     const list = readTapeBox();
     const next = list.filter(t => t.id !== id);
     if (next.length !== list.length) {
+      LDK_SFX.remove();
       writeTapeBox(next);
       render();
       toast('已从磁带盒移除');
@@ -669,9 +765,10 @@ function bindShelfInteractions() {
   if (!shelf) return;
 
   shelf.querySelectorAll('.shelf-tape').forEach(el => {
-    el.onclick = () => selectShelfTape(el.dataset.trackId || null);
+    el.onclick = () => { LDK_SFX.click(); selectShelfTape(el.dataset.trackId || null); };
     el.ondblclick = () => openDetail(state.currentTracks[parseInt(el.dataset.idx, 10)]);
     el.addEventListener('dragstart', e => {
+      LDK_SFX.pick();
       selectShelfTape(el.dataset.trackId || null);
       try {
         e.dataTransfer.setData('text/plain', 'shelf:' + (el.dataset.trackId || ''));
@@ -685,6 +782,7 @@ function bindShelfInteractions() {
 
   shelf.querySelectorAll('.drawer-head').forEach(head => {
     head.onclick = () => {
+      LDK_SFX.click();
       const cat = head.dataset.cat;
       if (openDrawers.has(cat)) openDrawers.delete(cat); else openDrawers.add(cat);
       render();
@@ -938,13 +1036,12 @@ function gotoCassetteBox() {
     boot.classList.add('hide');
     setTimeout(() => boot.remove(), 520);
   };
-  frame.addEventListener('load', () => setTimeout(hide, 700));
-  try {
-    if (frame.contentDocument && frame.contentDocument.readyState === 'complete') {
-      setTimeout(hide, 700);
-    }
-  } catch (e) { /* 跨域时忽略 */ }
-  setTimeout(hide, 30000); // 兜底，避免提示一直挡着
+  // Godot 场景真正就绪后再撤掉站点加载遮罩（避免露出引擎自带的黑底启动页）
+  window.addEventListener('message', e => {
+    if (e.data && e.data.type === 'ldk-tape-ready') hide();
+  });
+  // 兼容旧缓存场景：没有就绪消息时给一个较长的兜底
+  setTimeout(hide, 20000);
 })();
 
 // ---------- 「放入磁带盒」过场动画 ----------
@@ -1531,7 +1628,11 @@ console.log('📂 内置示例曲目：', DEMO_TRACKS.length, '首');
   document.querySelectorAll('.view-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       const view = btn.dataset.view;
-      document.querySelectorAll('.view-tab').forEach(b => b.classList.toggle('active', b === btn));
+      LDK_SFX.click();
+      document.querySelectorAll('.view-tab').forEach(b => {
+        b.classList.toggle('active', b === btn);
+        b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+      });
       const panels = { library: 'libraryView', genre: 'genreView', tape: 'tapeView', studio: 'studioView' };
       Object.keys(panels).forEach(key => {
         const el = document.getElementById(panels[key]);

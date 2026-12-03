@@ -105,6 +105,12 @@ func _ready() -> void:
 	_sel = null
 	_apply_selection(null)
 
+	if _web_audio:
+		# 等场景真正画出第一帧再通知站点撤掉加载遮罩，避免露出引擎启动黑底
+		await get_tree().process_frame
+		await get_tree().process_frame
+		JavaScriptBridge.eval("try { parent.postMessage({ type: 'ldk-tape-ready' }, '*'); } catch (e) {}")
+
 	if _shot_path != "":
 		_capture()
 	# 自测钩子：?autotest=1 自动装第一盘；?dbg=1 每 0.2s 把内部状态写进 localStorage 便于线上排查

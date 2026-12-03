@@ -795,14 +795,19 @@
   });
 
   // ---------- 自适应缩放 ----------
-  let lastWidth = 0;
+  let lastKey = '';
   function fitScale() {
     const w = scene.clientWidth;
-    if (!w || w < 40 || w === lastWidth) return;
-    lastWidth = w;
-    const scale = clamp((w - 30) / 760, 0.36, 1);
+    const h = scene.clientHeight;
+    if (!w || w < 40 || !h || h < 40) return;
+    const key = w + 'x' + h;
+    if (key === lastKey) return;
+    lastKey = key;
+    // 同时受左右宽度和可视区高度限制，避免磁带在左栏里留出大片空白
+    const scaleW = (w - 30) / 760;
+    const scaleH = (h - 70) / ART_H;
+    const scale = clamp(Math.min(scaleW, scaleH), 0.36, 1);
     rig.style.setProperty('--cs-scale', scale.toFixed(3));
-    scene.style.height = Math.round(ART_H * scale + 140) + 'px';
   }
   if (typeof ResizeObserver !== 'undefined') {
     new ResizeObserver(fitScale).observe(scene);
@@ -810,7 +815,7 @@
   window.addEventListener('resize', fitScale);
 
   window.__studioRefresh = () => {
-    requestAnimationFrame(() => { lastWidth = 0; fitScale(); });
+    requestAnimationFrame(() => { lastKey = ''; fitScale(); });
   };
 
   // ---------- 启动 ----------

@@ -11,15 +11,20 @@ html, body, #canvas {
 	border: 0;
 }
 
+html, body {
+	background-color: transparent;
+}
+
 body {
-	color: white;
-	background-color: black;
+	color: #e9e2cf;
+	background-color: transparent;
 	overflow: hidden;
 	touch-action: none;
 }
 
 #canvas {
 	display: block;
+	background: transparent;
 }
 
 #canvas:focus {
@@ -38,7 +43,7 @@ body {
 }
 
 #status {
-	background-color: #242424;
+	background-color: transparent;
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
@@ -46,24 +51,20 @@ body {
 	visibility: hidden;
 }
 
+/* 不显示引擎默认启动图，加载画面交给站点的像素遮罩 */
 #status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
 	display: none;
 }
 
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
+#status::before {
+	content: "LOADING CASSETTE";
+	position: absolute;
+	top: calc(50% - 52px);
+	font-family: 'Press Start 2P', 'Courier New', monospace;
+	font-size: 12px;
+	letter-spacing: 3px;
+	color: #f2d9a2;
+	text-shadow: 2px 2px 0 #000, 0 0 12px rgba(240, 198, 60, .35);
 }
 
 #status-progress, #status-notice {
@@ -72,8 +73,26 @@ body {
 
 #status-progress {
 	bottom: 10%;
-	width: 50%;
+	width: min(60%, 420px);
+	height: 14px;
 	margin: 0 auto;
+	border: 2px solid #0b0c0e;
+	background: #231f19;
+	box-shadow: inset 0 0 0 2px #3a332a;
+	appearance: none;
+	-webkit-appearance: none;
+}
+
+#status-progress::-webkit-progress-bar {
+	background: #231f19;
+}
+
+#status-progress::-webkit-progress-value {
+	background: repeating-linear-gradient(90deg, #f0c63c 0 8px, #d8a92f 8px 12px);
+}
+
+#status-progress::-moz-progress-bar {
+	background: repeating-linear-gradient(90deg, #f0c63c 0 8px, #d8a92f 8px 12px);
 }
 
 #status-notice {
@@ -149,7 +168,7 @@ body {
 		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1089512,"index.wasm":37685705},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1089720,"index.wasm":37685705},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

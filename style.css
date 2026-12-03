@@ -1123,18 +1123,38 @@ body {
 }
 .view-tabs { gap: 8px; }
 .view-tab {
+  display: inline-flex; align-items: center; gap: 9px;
   border-radius: 0; border: 3px solid #0b0c0e;
-  background: #2a2c31; color: #9aa0ab;
-  font-family: 'Press Start 2P', monospace;
-  font-size: 9px; letter-spacing: 1px;
-  padding: 12px 14px;
-  box-shadow: 0 4px 0 #0a0b0d;
+  background: #24262c; color: #9aa0ab;
+  font-family: 'Noto Sans SC', sans-serif;
+  font-size: 12px; font-weight: 700; letter-spacing: 2px;
+  padding: 11px 15px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 4px 0 #0a0b0d;
+  transition: background .16s ease, color .16s ease, box-shadow .1s ease, transform .1s ease;
 }
-.view-tab:hover { color: #ded8c6; border-color: #0b0c0e; }
+.vt-ico {
+  display: block; width: 19px; height: 19px;
+  color: #7f8794;
+  transition: color .16s ease;
+}
+.vt-ico svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+.vt-text { white-space: nowrap; }
+.view-tab:hover { background: #31343b; color: #ded8c6; border-color: #0b0c0e; }
+.view-tab:hover .vt-ico { color: #f0c63c; }
+.view-tab:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 2px 0 #0a0b0d;
+}
 .view-tab.active {
   background: #c8c0a9; color: #121316;
-  box-shadow: 0 4px 0 #5e594b;
+  box-shadow: inset 0 -3px 0 #a79f89, 0 4px 0 #5e594b;
   background-image: none; border-color: #0b0c0e;
+}
+.view-tab.active .vt-ico { color: #121316; }
+.view-tab:focus-visible { outline: 2px solid #f0c63c; outline-offset: 2px; }
+@media (max-width: 640px) {
+  .view-tab { padding: 9px 11px; gap: 7px; font-size: 11px; letter-spacing: 1px; }
+  .vt-ico { width: 17px; height: 17px; }
 }
 #libraryView.active, #genreView.active {
   border: 3px solid #0b0c0e;
@@ -1766,16 +1786,29 @@ body {
 .godot-frame-wrap {
   display: flex; justify-content: center;
   padding: 14px 12px 24px;
-  background: #0a0a0b;
+  background: transparent;
   position: relative;
 }
-/* 首次启动 Godot 的像素风加载提示 */
+/* 首次启动 Godot 的像素风加载提示：透明底 + 站点紫调，不露黑底 */
 .godot-boot {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
   width: min(96vw, 1280px, calc((100vh - 140px) * 16 / 9)); aspect-ratio: 16 / 9;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  background: #0b0c0e; border: 2px solid #000; box-shadow: 0 0 0 2px #2a2a2e;
+  background: radial-gradient(ellipse at 50% 42%,
+    rgba(42, 34, 68, .62) 0%,
+    rgba(18, 16, 30, .58) 48%,
+    rgba(10, 10, 18, .66) 100%);
+  backdrop-filter: blur(3px);
+  border: 2px solid #2f2b45;
+  box-shadow: 0 0 0 2px #0b0c0e, inset 0 0 90px rgba(168, 85, 247, .12);
   z-index: 4; pointer-events: none; transition: opacity .45s ease;
+  overflow: hidden;
+}
+.godot-boot::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .15) 0 1px, transparent 1px 3px);
+  opacity: .5; pointer-events: none;
 }
 .godot-boot.hide { opacity: 0; }
 .gb-title {
@@ -1792,7 +1825,7 @@ body {
   background: repeating-linear-gradient(90deg, #f0c63c 0 8px, #d8a92f 8px 12px);
   animation: gbSlide 1.1s steps(8) infinite;
 }
-.gb-tip { font-size: 11px; letter-spacing: 2px; color: #8a8391; font-family: 'Noto Sans SC', sans-serif; }
+.gb-tip { font-size: 11px; letter-spacing: 2px; color: #9a94b0; font-family: 'Noto Sans SC', sans-serif; }
 @keyframes gbSlide { 0% { margin-left: 0; } 100% { margin-left: 68%; } }
 .godot-frame-wrap iframe {
   display: block;
@@ -1800,7 +1833,8 @@ body {
   aspect-ratio: 16 / 9;
   border: 2px solid #000;
   box-shadow: 0 0 0 2px #2a2a2e;
-  background: #000;
+  background: transparent;
+  color-scheme: dark;
 }
 @media (max-width: 700px) {
   .godot-frame-wrap { padding: 8px 0 16px; }
