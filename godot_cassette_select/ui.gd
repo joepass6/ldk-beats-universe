@@ -5,7 +5,7 @@ extends Node2D
 const Shared := preload("res://shared.gd")
 
 # 当前信息卡显示的数据（跟随鼠标悬停的磁带）
-var cur := ["---", "--", "---", "---", "--- TRACKS"]
+var cur := ["---", "--", "---", "---", "--- 首"]
 # 机内磁带（只有真正装进磁带机的那盘才在这里，与信息卡无关）
 var deck_loaded := false
 var deck_name := "-"
@@ -15,7 +15,7 @@ var deck_cols := {
 	"shell": Color("3a3a44"), "label": Color("d9d3c2"),
 	"ink": Color("1a1a20"), "bar": Color("6f7683"),
 }
-var status := "NO TAPE"
+var status := "无磁带"
 var load_bar := -1.0     # <0 表示不显示进度条
 var bump_y := 0.0        # 换带时播放器的弹跳偏移
 var slot_dy := 0.0       # 磁带仓内磁带的进出滑动
@@ -106,14 +106,14 @@ func _set_slot(v: float) -> void:
 # ---------------- 对外接口 ----------------
 func set_track(d: Array, _cols: Dictionary) -> void:
 	cur = d.duplicate()
-	status = "READY"
+	status = "就绪"
 	load_bar = -1.0
 	queue_redraw()
 
 # 无选中时信息面板的空状态
 func set_empty() -> void:
-	cur = ["---", "--", "---", "---", "--- TRACKS"]
-	status = "NO TAPE"
+	cur = ["---", "--", "---", "---", "--- 首"]
+	status = "无磁带"
 	load_bar = -1.0
 	queue_redraw()
 
@@ -208,6 +208,16 @@ func _text_label(s: String, x: float, y: float, w: float, h: float, col: Color) 
 	else:
 		_text_c(s, x + w * 0.5, y + 1, 1, col)
 
+# 中文像素字体的通用绘制：x 为左端，baseline 为基线
+func _cjk_text(s: String, x: float, baseline: float, size: int, col: Color) -> void:
+	draw_string(_cjk, Vector2(x, baseline), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+func _cjk_w(s: String, size: int) -> float:
+	return _cjk.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+func _cjk_c(s: String, cx: float, baseline: float, size: int, col: Color) -> void:
+	_cjk_text(s, cx - _cjk_w(s, size) * 0.5, baseline, size, col)
+
 # ---------------- 右上播放器（写实收录机布局，像素重绘） ----------------
 # ---------------- 右上：磁带机（只显示真正装进机内的那盘） ----------------
 func _preview() -> void:
@@ -228,7 +238,7 @@ func _preview() -> void:
 	_screw(px + 8, py + ph - 12)
 	_screw(px + pw - 12, py + ph - 12)
 	# 顶部铭牌与电源灯
-	_text("CASSETTE DECK", px + 16, py + 10, 1, Color("4a4436"))
+	_cjk_text("磁带卡座", px + 16, py + 17, 10, Color("4a4436"))
 	_text("CS-12", px + pw - 54, py + 10, 1, Color("6b644f"))
 	_rect(px + pw - 22, py + 10, 4, 4, Shared.C_GREEN if deck_loaded else Color("4a3a2c"))
 	_frame(px + pw - 22, py + 10, 4, 4, Shared.OUT)
@@ -324,7 +334,7 @@ func _cassette(x: float, y: float, w: float, h: float) -> void:
 	_rect(x + 3, y + 14 + oy, 30, h - 17, bar_col)
 	_frame(x + 3, y + 14 + oy, 30, h - 17, Shared.OUT)
 	_text("A", x + 6, y + 15 + oy, 1, bar_ink)
-	_text("SIDE", x + 6, y + 24 + oy, 1, bar_ink)
+	_cjk_text("面", x + 9, y + 31 + oy, 9, bar_ink)
 	# 卷盘窗
 	var rx := x + 36.0
 	var rw := w - 88.0
@@ -352,11 +362,11 @@ func _empty_bay(x: float, y: float, w: float, h: float) -> void:
 		draw_circle(Vector2(cx, cy), 7.0, Color("171a1f"))
 		draw_circle(Vector2(cx, cy), 4.0, Color("2b3037"))
 		draw_circle(Vector2(cx, cy), 1.0, Color("08090b"))
-	_text_c("NO TAPE", x + w * 0.5, y + h - 9, 1, Color("5e6672"))
+	_cjk_c("空仓", x + w * 0.5, y + h - 4, 10, Color("5e6672"))
 
 func _meters(x: float, y: float) -> void:
-	_text("L", x, y + 1, 1, Color("4a4436"))
-	_text("R", x, y + 10, 1, Color("4a4436"))
+	_cjk_text("左", x - 1, y + 8, 8, Color("4a4436"))
+	_cjk_text("右", x - 1, y + 17, 8, Color("4a4436"))
 	var lmax := 0
 	var rmax := 0
 	if deck_loaded and playing:
@@ -389,7 +399,7 @@ func _counter(x: float, y: float) -> void:
 	_rect(rx, y, 28, h, Shared.BOX_RIM_D)
 	_frame(rx, y, 28, h, Shared.OUT)
 	_rect(rx + 2, y + 2, 24, 1, Color("cdc5ac"))
-	_text_c("RST", rx + 14, y + 6, 1, Color("2a2620"))
+	_cjk_c("复位", rx + 14, y + 13, 9, Color("2a2620"))
 
 func _knob(cx: float, cy: float) -> void:
 	draw_circle(Vector2(cx, cy), 9.0, Color("47412f"))
@@ -397,7 +407,7 @@ func _knob(cx: float, cy: float) -> void:
 	draw_circle(Vector2(cx, cy), 6.0, Shared.BOX_RIM_D)
 	draw_circle(Vector2(cx, cy), 4.0, Shared.C_GRAYBTN)
 	_rect(cx - 1, cy - 6, 2, 5, Shared.C_INK)
-	_text_c("VOL", cx, cy + 10, 1, Color("4a4436"))
+	_cjk_c("音量", cx, cy + 19, 9, Color("4a4436"))
 
 func _screw(x: float, y: float) -> void:
 	_rect(x, y, 4, 4, Color("7d7560"))
@@ -415,16 +425,16 @@ func _card() -> void:
 	_rect(px + 1, py + 1, pw - 2, 1, Shared.PAPER_L)
 
 	var rows := [
-		["TAPE_NAME", cur[0]],
-		["INDEX", cur[1]],
-		["GENRE", cur[2]],
-		["LENGTH", cur[3]],
-		["TRACKS", cur[4]],
-		["STATUS", status],
+		["曲目", cur[0]],
+		["编号", cur[1]],
+		["风格", cur[2]],
+		["时长", cur[3]],
+		["曲目数", cur[4]],
+		["状态", status],
 	]
 	for i in range(rows.size()):
 		var y := py + 7.0 + i * 15.0
-		_text(rows[i][0], px + 10, y, 1, Shared.C_INK)
+		_cjk_text(rows[i][0], px + 10, y + 11, 10, Shared.C_INK)
 		_text_val(rows[i][1], px + 82, y, Shared.C_VAL, pw - 90)
 		if i < rows.size() - 1:
 			_rect(px + 6, y + 11, pw - 12, 1, Shared.PAPER_D)
@@ -441,7 +451,7 @@ func _card() -> void:
 		for i in n:
 			_rect(bx + i * segw, by, segw - 1.0, 3, Shared.C_VAL if i < filled else Color("c9c2ab"))
 		if load_bar < 1.0:
-			_text("READING DRIVE A:\\", px + 10, py + 98, 1, Shared.C_INK)
+			_cjk_text("正在读取磁带…", px + 10, py + 105, 9, Shared.C_INK)
 
 # ---------------- 删除按钮（常驻可见） ----------------
 func remove_btn_rect() -> Rect2:
@@ -464,7 +474,7 @@ func _remove_button() -> void:
 	_rect(ix - 5, iy + 6, 11, 9, ic)
 	_rect(ix - 2, iy + 8, 1, 5, fill)
 	_rect(ix + 2, iy + 8, 1, 5, fill)
-	_text("REMOVE TAPE", r.position.x + 42, r.position.y + 10, 2, Shared.C_WHITE if on else Shared.C_MUTED2, 1)
+	_cjk_c("删除磁带", r.position.x + r.size.x * 0.5 + 10, r.position.y + 17, 12, Shared.C_WHITE if on else Shared.C_MUTED2)
 
 # ---------------- 删除确认 ----------------
 func _remove_dialog() -> void:
@@ -475,22 +485,22 @@ func _remove_dialog() -> void:
 	_rect(px, py, pw, ph, Shared.C_BAND)
 	_frame(px, py, pw, ph, Shared.C_LINE)
 	_rect(px, py, pw, 18, Shared.C_CYAN_D)
-	_text_c("REMOVE TAPE", px + pw * 0.5, py + 5, 1, Shared.C_WHITE, 2)
+	_cjk_c("删除磁带", px + pw * 0.5, py + 14, 12, Shared.C_WHITE)
 
-	_text("TAPE_NAME", px + 16, py + 30, 1, Shared.C_MUTED)
+	_cjk_text("磁带名称", px + 16, py + 37, 10, Shared.C_MUTED)
 	_text_val(remove_name, px + 110, py + 30, Shared.C_VAL, pw - 126)
-	_text("REMOVE THIS TAPE", px + 16, py + 50, 1, Shared.C_MUTED)
-	_text("FROM THE BOX?", px + 16, py + 62, 1, Shared.C_MUTED)
-	_text("[DEL / RIGHT-CLICK]", px + 16, py + 80, 1, Shared.C_GREEN)
+	_cjk_text("确定要从磁带盒里", px + 16, py + 57, 10, Shared.C_MUTED)
+	_cjk_text("删除这盘磁带吗？", px + 16, py + 71, 10, Shared.C_MUTED)
+	_cjk_text("[Del / 右键]", px + 16, py + 89, 9, Shared.C_GREEN)
 
 	_rect(px + 10, py + 96, 150, 24, Shared.C_GRAYBTN)
 	_frame(px + 10, py + 96, 150, 24, Shared.OUT)
 	_rect(px + 12, py + 98, 146, 1, Color("a6afba"))
-	_text_c("CANCEL", px + 85, py + 103, 1, Color("12151a"))
+	_cjk_c("取消", px + 85, py + 112, 11, Color("12151a"))
 	_rect(px + 170, py + 96, 160, 24, Shared.C_CYAN)
 	_frame(px + 170, py + 96, 160, 24, Shared.OUT)
 	_rect(px + 172, py + 98, 156, 1, Color("9df2ec"))
-	_text_c("REMOVE", px + 250, py + 103, 1, Color("062a2a"))
+	_cjk_c("删除", px + 250, py + 112, 11, Color("062a2a"))
 
 # ---------------- 结账 ----------------
 func _checkout_dialog() -> void:
@@ -501,15 +511,15 @@ func _checkout_dialog() -> void:
 	_rect(px, py, pw, ph, Shared.C_BAND)
 	_frame(px, py, pw, ph, Shared.C_LINE)
 	_rect(px, py, pw, 18, Shared.C_CYAN_D)
-	_text_c("CHECKOUT", px + pw * 0.5, py + 5, 1, Shared.C_WHITE, 2)
-	_text("TAPES IN BOX", px + 16, py + 30, 1, Shared.C_MUTED)
+	_cjk_c("结账", px + pw * 0.5, py + 14, 12, Shared.C_WHITE)
+	_cjk_text("盒内磁带", px + 16, py + 37, 10, Shared.C_MUTED)
 	_text(str(box_count), px + 170, py + 30, 1, Shared.C_CYAN)
-	_text("SELECTED", px + 16, py + 44, 1, Shared.C_MUTED)
-	_text(String(cur[0]), px + 170, py + 44, 1, Shared.C_VAL)
-	_text("CONFIRM CHECKOUT?", px + 16, py + 62, 1, Shared.C_GREEN)
+	_cjk_text("已选", px + 16, py + 51, 10, Shared.C_MUTED)
+	_text_val(String(cur[0]), px + 170, py + 44, Shared.C_VAL, pw - 190)
+	_cjk_text("确认结账？", px + 16, py + 69, 10, Shared.C_GREEN)
 	_rect(px + 30, py + 96, 120, 24, Shared.C_CYAN)
 	_frame(px + 30, py + 96, 120, 24, Shared.OUT)
-	_text_c("CONFIRM", px + 90, py + 103, 1, Color("062a2a"))
+	_cjk_c("确认", px + 90, py + 112, 11, Color("062a2a"))
 	_rect(px + 190, py + 96, 120, 24, Shared.C_GRAYBTN)
 	_frame(px + 190, py + 96, 120, 24, Shared.OUT)
-	_text_c("CANCEL", px + 250, py + 103, 1, Color("12151a"))
+	_cjk_c("取消", px + 250, py + 112, 11, Color("12151a"))

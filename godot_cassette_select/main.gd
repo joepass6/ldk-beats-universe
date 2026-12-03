@@ -6,18 +6,18 @@
 const Shared := preload("res://shared.gd")
 
 const TRACKS := {
-	"Tape_01": ["MIDNIGHT RUN", "#01", "SYNTHWAVE", "60 MIN", "10 TRACKS"],
-	"Tape_02": ["PAPER MOON", "#02", "LO-FI", "90 MIN", "14 TRACKS"],
-	"Tape_03": ["CITY LIGHTS", "#06", "CITY POP", "60 MIN", "9 TRACKS"],
-	"Tape_04": ["RAIN TAPE", "#07", "LO-FI", "90 MIN", "12 TRACKS"],
-	"Tape_05": ["NEON DRIVE", "#03", "SYNTHWAVE", "90 MIN", "12 TRACKS"],
-	"Tape_06": ["STAR DUST", "#04", "AMBIENT", "60 MIN", "8 TRACKS"],
-	"Tape_07": ["ARCADE DREAM", "#05", "CHIPTUNE", "45 MIN", "11 TRACKS"],
-	"Tape_08": ["SLOW MOTION", "#08", "DOWNTEMPO", "90 MIN", "10 TRACKS"],
-	"Tape_09": ["BLUE HOUR", "#09", "AMBIENT", "60 MIN", "7 TRACKS"],
-	"Tape_10": ["NIGHT WALK", "#10", "SYNTHWAVE", "90 MIN", "13 TRACKS"],
-	"Tape_11": ["SUNSET LOOP", "#11", "CHILL", "60 MIN", "9 TRACKS"],
-	"Tape_12": ["FIRST LIGHT", "#12", "AMBIENT", "45 MIN", "6 TRACKS"],
+	"Tape_01": ["MIDNIGHT RUN", "#01", "SYNTHWAVE", "60 分钟", "10 首"],
+	"Tape_02": ["PAPER MOON", "#02", "LO-FI", "90 分钟", "14 首"],
+	"Tape_03": ["CITY LIGHTS", "#06", "CITY POP", "60 分钟", "9 首"],
+	"Tape_04": ["RAIN TAPE", "#07", "LO-FI", "90 分钟", "12 首"],
+	"Tape_05": ["NEON DRIVE", "#03", "SYNTHWAVE", "90 分钟", "12 首"],
+	"Tape_06": ["STAR DUST", "#04", "AMBIENT", "60 分钟", "8 首"],
+	"Tape_07": ["ARCADE DREAM", "#05", "CHIPTUNE", "45 分钟", "11 首"],
+	"Tape_08": ["SLOW MOTION", "#08", "DOWNTEMPO", "90 分钟", "10 首"],
+	"Tape_09": ["BLUE HOUR", "#09", "AMBIENT", "60 分钟", "7 首"],
+	"Tape_10": ["NIGHT WALK", "#10", "SYNTHWAVE", "90 分钟", "13 首"],
+	"Tape_11": ["SUNSET LOOP", "#11", "CHILL", "60 分钟", "9 首"],
+	"Tape_12": ["FIRST LIGHT", "#12", "AMBIENT", "45 分钟", "6 首"],
 }
 
 @export var selected_lift := 22.0   # 悬停/选中上抬幅度（像素）
@@ -254,10 +254,10 @@ func _process(delta: float) -> void:
 	if not _loading:
 		return
 	_load_t = min(1.0, _load_t + delta / LOAD_TIME)
-	_ui.set_status("READING", _load_t)
+	_ui.set_status("读取中", _load_t)
 	if _load_t >= 1.0:
 		_loading = false
-		_ui.set_status("READY", 1.0)
+		_ui.set_status("就绪", 1.0)
 		_sfx("beep")
 
 # ---------------- 选择 ----------------
@@ -351,14 +351,15 @@ func _data(t: Node2D) -> Array:
 		var who := String(d.get("author", ""))
 		var genre := String(d.get("genre", ""))
 		var info := who if who != "" else genre
+		var ln := String(d.get("length", "")).replace(" MIN", " 分钟")
 		return [
-			String(d.get("title", "UNTITLED")),
+			String(d.get("title", "未命名")),
 			"#%02d" % maxi(idx, 1),
 			info,
-			String(d.get("length", "")),
-			"1 TRACK",
+			ln,
+			"1 首",
 		]
-	return TRACKS.get(t.name, ["UNKNOWN", "#00", "SYNTHWAVE", "60 MIN", "0 TRACKS"])
+	return TRACKS.get(t.name, ["未知", "#00", "SYNTHWAVE", "60 分钟", "0 首"])
 
 # ---------------- 输入 ----------------
 func _input(event: InputEvent) -> void:
@@ -546,7 +547,7 @@ func _request_remove(t: Node2D) -> void:
 	var d = _box_data.get(t.name, null)
 	var nm: String = t.name
 	if d is Dictionary:
-		nm = String(d.get("title", "UNTITLED"))
+		nm = String(d.get("title", "未命名"))
 	_remove_target = t.name
 	_ui.remove_name = nm
 	_ui.remove_dialog = true
@@ -680,7 +681,7 @@ func _insert_to_deck(t: Node2D) -> void:
 		# Web：直接播站点上的同一份音频文件，绝不静默换曲
 		var u := _audio_url(t)
 		if u == "":
-			_ui.status = "NO AUDIO"
+			_ui.status = "无音频"
 			_ui.queue_redraw()
 		else:
 			_play_web(u)
@@ -776,7 +777,7 @@ func _audio_url(t: Node2D) -> String:
 
 func _play_web(url: String) -> void:
 	_web_url = url
-	_ui.status = "LOADING"
+	_ui.status = "装入中"
 	_ui.queue_redraw()
 	JavaScriptBridge.eval("window.__ldkTapePlay(%s, window.__ldkTapeOk, window.__ldkTapeErr)" % JSON.stringify(url))
 
@@ -784,7 +785,7 @@ func _web_audio_ok(args: Array) -> void:
 	var u := String(args[0]) if args.size() > 0 else ""
 	if u != _web_url:
 		return
-	_ui.status = "READY"
+	_ui.status = "就绪"
 	_ui.queue_redraw()
 	JavaScriptBridge.eval("document.title = 'AUDIOOK ' + %s" % JSON.stringify(u))
 	if _autotest:
@@ -794,7 +795,7 @@ func _web_audio_err(args: Array) -> void:
 	var s := String(args[0]) if args.size() > 0 else "?"
 	if not s.begins_with(_web_url):
 		return
-	_ui.status = "AUDIO FAIL"
+	_ui.status = "音频失败"
 	_ui.queue_redraw()
 	print("[tape] audio failed: ", s)
 	JavaScriptBridge.eval("console.error('[tape] audio failed: ' + %s)" % JSON.stringify(s))
@@ -1108,6 +1109,18 @@ func _text(s: String, x: float, y: float, sc: int, col: Color, tr := 1) -> void:
 func _text_c(s: String, cx: float, y: float, sc: int, col: Color, tr := 1) -> void:
 	_text(s, round(cx - Shared.text_width(s, sc, tr) * 0.5), y, sc, col, tr)
 
+# 中文像素字体（与右侧 UI 使用同一份，保持像素风统一）
+const CJK := preload("res://fonts/fusion12_zh_hans.woff2")
+
+func _cjk_text(s: String, x: float, baseline: float, size: int, col: Color) -> void:
+	draw_string(CJK, Vector2(x, baseline), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+func _cjk_w(s: String, size: int) -> float:
+	return CJK.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+func _cjk_c(s: String, cx: float, baseline: float, size: int, col: Color) -> void:
+	_cjk_text(s, cx - _cjk_w(s, size) * 0.5, baseline, size, col)
+
 func _draw() -> void:
 	_rect(0, 0, Shared.VW, Shared.VH, Shared.C_BG)
 	_frame(6, 6, 628, 348, Shared.C_LINE)
@@ -1116,16 +1129,18 @@ func _draw() -> void:
 func _topbar() -> void:
 	_rect(7, 7, 626, 41, Shared.C_BAND)
 	_rect(7, 47, 626, 1, Shared.C_LINE)
-	_text_c("SELECT CASSETTE", 320, 16, 2, Shared.C_WHITE, 2)
+	_cjk_c("选择磁带", 320, 29, 14, Shared.C_WHITE)
 	_frame(508, 14, 46, 15, Shared.C_GREEN_D)
-	_text_c("SFX:ON" if _sfx_on else "SFX:OFF", 531, 18, 1, Shared.C_GREEN if _sfx_on else Shared.C_MUTED2)
+	_cjk_c("音效:开" if _sfx_on else "音效:关", 531, 26, 9, Shared.C_GREEN if _sfx_on else Shared.C_MUTED2)
 	var crt: bool = $Scanlines.visible
 	_frame(560, 14, 56, 15, Shared.C_GREEN_D)
-	_text_c("CRT:ON" if crt else "CRT:OFF", 588, 18, 1, Shared.C_GREEN if crt else Shared.C_MUTED2)
-	var sub := "[ ESC ] BACK"
-	_text(sub, 210, 34, 1, Shared.C_MUTED)
-	_text("DRIVE: A:\\", 210 + Shared.text_width(sub, 1) + 14, 34, 1, Shared.C_MUTED)
-	_rect(210 + Shared.text_width(sub, 1) + 14 + Shared.text_width("DRIVE: A:\\", 1) + 7, 33, 5, 8, Shared.C_GREEN)
-	# 删除提示：右键或 Delete 键移除盒内磁带
+	_cjk_c("扫描:开" if crt else "扫描:关", 588, 26, 9, Shared.C_GREEN if crt else Shared.C_MUTED2)
+	var sub := "[ESC] 返回"
+	_cjk_text(sub, 196, 43, 9, Shared.C_MUTED)
+	var x2 := 196.0 + _cjk_w(sub, 9) + 14.0
+	var drv := "A 盘"
+	_cjk_text(drv, x2, 43, 9, Shared.C_MUTED)
+	_rect(x2 + _cjk_w(drv, 9) + 7, 35, 5, 8, Shared.C_GREEN)
+	# 删除提示：右键 / Delete 键 / 下方按钮均可移除
 	if not _active.is_empty():
-		_text("[DEL/RMB] REMOVE", 402, 34, 1, Shared.C_MUTED2)
+		_cjk_text("[Del/右键] 删除", 402, 43, 9, Shared.C_MUTED2)

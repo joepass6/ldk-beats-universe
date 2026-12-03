@@ -41,6 +41,16 @@
       <input type="text" id="searchInput" placeholder="🔍 搜索曲目、作者、标签...">
     </div>
 
+    <!-- 常驻磁带盒：拖入加入，拖出移除，实时同步到磁带盒页面 -->
+    <section class="tape-box-panel" id="tapeBoxPanel" aria-label="磁带盒">
+      <div class="tbp-head">
+        <span class="tbp-title">📼 磁带盒</span>
+        <span class="tbp-count" id="tapeBoxCount">0 / 12</span>
+        <span class="tbp-hint" id="tapeBoxHint">拖磁带进来加入 · 拖出去移除</span>
+      </div>
+      <div class="tbp-slots" id="tapeBoxSlots"></div>
+    </section>
+
     <div class="shelf-head">
       <span class="shelf-title">📼 磁带货架</span>
       <span class="shelf-count" id="shelfCount"></span>
