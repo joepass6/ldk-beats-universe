@@ -99,26 +99,26 @@ func _button_iso() -> void:
 	_line(c.x, c.y, d.x, d.y, Color("ffffff"))
 	_line(a.x, a.y, b.x, b.y, Color(0, 0, 0, 0.18))
 	_line(a.x, a.y, d.x, d.y, Color(0, 0, 0, 0.18))
-	# 等距字：列沿 u、行沿 -v，整块字随盖面倾斜；两行按屏幕中心对齐
+	# 等距中文：文字块跟随盖面倾斜，两行按按钮中心对齐
 	var uc := (BTN_U0 + BTN_U1) * 0.5
-	_iso_text("CHECKOUT", uc - 45.5, 82.0, 2.5, Shared.C_INK, ztop)
-	_iso_text("CLICK", uc - 50.0, 55.0, 2.5, Color("8a7a52"), ztop)
+	_iso_cjk("结账", uc - 24.0, 82.0, 24.0, Shared.C_INK, ztop)
+	_iso_cjk("点击…", uc - 27.0, 52.0, 18.0, Color("8a7a52"), ztop)
 
-# 把 5x7 点阵字按等距平面画出来：每个字点是一块贴在盖面上的小菱形
-func _iso_text(s: String, u0: float, v0: float, cell: float, col: Color, z: float) -> void:
-	var cu := u0
-	for i in s.length():
-		var ch := s.substr(i, 1).to_upper()
-		var g: Array = Shared.FONT.get(ch, Shared.FONT["?"])
-		for r in range(7):
-			var row: String = g[r]
-			for c in range(5):
-				if row[c] == "1":
-					var ua := cu + c * cell
-					var va := v0 - r * cell
-					_quad(ip(ua, va, z), ip(ua + cell, va, z),
-						ip(ua + cell, va - cell, z), ip(ua, va - cell, z), col)
-		cu += 6.0 * cell
+# 中文像素字体：用仿射变换把文字压到盒盖的等距平面上
+var _cjk_font: FontFile = preload("res://fonts/fusion12_zh_hans.woff2")
+
+func _ready() -> void:
+	_cjk_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	_cjk_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+
+func _iso_cjk(s: String, u0: float, v0: float, size: float, col: Color, z: float) -> void:
+	var xf := Transform2D(
+		Vector2(Shared.ISO_SX, -Shared.ISO_SY),
+		Vector2(Shared.ISO_SX, Shared.ISO_SY),
+		ip(u0, v0, z))
+	draw_set_transform_matrix(xf)
+	draw_string(_cjk_font, Vector2(0, size), s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(size)), col)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func _quad(a: Vector2, b: Vector2, c: Vector2, d: Vector2, fill: Color, line := Color(0, 0, 0, 0)) -> void:
 	if absf((b - a).cross(c - a) + (c - a).cross(d - a)) < 1.0:

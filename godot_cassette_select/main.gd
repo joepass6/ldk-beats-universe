@@ -1129,7 +1129,7 @@ func _draw() -> void:
 func _topbar() -> void:
 	_rect(7, 7, 626, 41, Shared.C_BAND)
 	_rect(7, 47, 626, 1, Shared.C_LINE)
-	_cjk_c("选择磁带", 320, 29, 14, Shared.C_WHITE)
+	_cjk_c("去编曲库选择磁带", 320, 29, 14, Shared.C_WHITE)
 	_frame(508, 14, 46, 15, Shared.C_GREEN_D)
 	_cjk_c("音效:开" if _sfx_on else "音效:关", 531, 26, 9, Shared.C_GREEN if _sfx_on else Shared.C_MUTED2)
 	var crt: bool = $Scanlines.visible

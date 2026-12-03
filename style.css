@@ -2023,10 +2023,20 @@ body {
   border-color:#ff6b6b;
   box-shadow:0 0 0 2px rgba(255,107,107,.3), 0 10px 28px rgba(0,0,0,.5);
 }
-.tape-box-panel.awaiting-drop{ animation:tbp-pulse 1.4s ease-in-out infinite; }
-@keyframes tbp-pulse{
-  0%,100%{ box-shadow:0 0 0 2px rgba(125,240,138,.12), 0 10px 28px rgba(0,0,0,.5); }
-  50%{ box-shadow:0 0 0 4px rgba(125,240,138,.42), 0 10px 28px rgba(0,0,0,.5); }
+/* 选中货架磁带后：磁带盒整体发光提示下一步 */
+.tape-box-panel.await-drop{
+  border-color:#7df08a;
+  animation:tbp-glow 1.2s ease-in-out infinite;
+}
+@keyframes tbp-glow{
+  0%,100%{ box-shadow:0 0 0 2px rgba(125,240,138,.3), 0 0 18px rgba(125,240,138,.3), 0 10px 28px rgba(0,0,0,.5); }
+  50%{ box-shadow:0 0 0 4px rgba(125,240,138,.55), 0 0 34px rgba(125,240,138,.6), 0 10px 28px rgba(0,0,0,.5); }
+}
+.shelf-tape.selected{
+  outline:2px solid #7df08a;
+  outline-offset:3px;
+  border-radius:8px;
+  box-shadow:0 0 20px rgba(125,240,138,.5);
 }
 .tbp-head{ display:flex; align-items:baseline; gap:10px; margin-bottom:8px; }
 .tbp-title{ font-family:'Press Start 2P', 'Courier New', monospace; font-size:11px; color:#e9f3ff; letter-spacing:1px; }
@@ -2068,12 +2078,6 @@ body {
   background:radial-gradient(circle at center, #0d1015 0 2px, var(--reel,#e9e5da) 2px 4px, #0d1015 4px);
 }
 .tbp-slot.filled .tbp-band{ position:absolute; left:0; right:0; bottom:0; height:6px; background:var(--band); border-top:1px solid rgba(0,0,0,.35); }
-.tbp-ghost{
-  position:fixed; z-index:9999; width:140px; height:62px;
-  transform:translate(-50%,-50%) rotate(-5deg);
-  pointer-events:none; filter:drop-shadow(0 12px 18px rgba(0,0,0,.55));
-}
-.tbp-ghost .tbp-slot{ width:140px; height:62px; opacity:.95; cursor:grabbing; }
 .shelf-tape.dragging{ opacity:.45; transform:scale(.96); }
 body.box-drag-out #shelf{ outline:2px dashed rgba(255,120,120,.35); outline-offset:6px; border-radius:8px; }
 

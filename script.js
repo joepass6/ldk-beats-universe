@@ -469,15 +469,11 @@ function renderTapeBoxPanel() {
   const panel = document.getElementById('tapeBoxPanel');
   const slots = document.getElementById('tapeBoxSlots');
   const countEl = document.getElementById('tapeBoxCount');
-  const hint = document.getElementById('tapeBoxHint');
   if (!panel || !slots) return;
   const box = readTapeBox();
   const full = box.length >= TAPE_BOX_MAX;
   panel.classList.toggle('full', full);
   if (countEl) countEl.textContent = box.length + ' / ' + TAPE_BOX_MAX + (full ? ' · 已满' : '');
-  if (hint && !tapeCarry) {
-    hint.textContent = full ? '磁带盒已满，拖出磁带可腾出位置' : '拖磁带进来加入 · 拖出去移除';
-  }
   slots.innerHTML = box.map(boxSlotHTML).join('') +
     Array.from({ length: TAPE_BOX_MAX - box.length }, (_, i) =>
       `<div class="tbp-slot empty"><span>${String(box.length + i + 1).padStart(2, '0')}</span></div>`).join('');
@@ -501,6 +497,46 @@ function renderTapeBoxPanel() {
       else toast('这盘磁带已不在编曲库里');
     });
   });
+  syncBoxPrompt();
+}
+
+// ===== 货架选中态：点中磁带后高亮磁带盒，提示下一步拖进去 =====
+let selectedShelfId = null;
+
+function selectShelfTape(id) {
+  selectedShelfId = id || null;
+  syncShelfSelection();
+}
+
+function syncShelfSelection() {
+  const shelf = document.getElementById('shelf');
+  if (shelf) {
+    shelf.querySelectorAll('.shelf-tape').forEach(el => {
+      el.classList.toggle('selected', !!selectedShelfId && el.dataset.trackId === selectedShelfId);
+    });
+  }
+  syncBoxPrompt();
+}
+
+function syncBoxPrompt() {
+  const panel = document.getElementById('tapeBoxPanel');
+  const hint = document.getElementById('tapeBoxHint');
+  if (!panel) return;
+  const full = readTapeBox().length >= TAPE_BOX_MAX;
+  panel.classList.toggle('await-drop', !!selectedShelfId);
+  if (hint) {
+    if (selectedShelfId) {
+      hint.textContent = full ? '磁带盒已满，先拖出磁带腾位置' : '把选中的磁带拖进磁带盒 · Esc 取消';
+    } else {
+      hint.textContent = full ? '磁带盒已满，拖出磁带可腾出位置' : '拖磁带进来加入 · 拖出去移除';
+    }
+  }
+}
+
+function clearShelfSelection() {
+  if (!selectedShelfId) return;
+  selectedShelfId = null;
+  syncShelfSelection();
 }
 
 // 常驻磁带盒的拖入 / 拖出（只绑定一次）
@@ -532,8 +568,23 @@ function initTapeBoxPanel() {
     if (readTapeBox().length >= TAPE_BOX_MAX) { toast('磁带盒已满（最多 12 盘）'); return; }
     const before = readTapeBox().length;
     addToTapeBox(track, { deferSwitch: true });
-    if (readTapeBox().length > before) { toast('已放入磁带盒'); render(); }
-    else toast('这盘已经在磁带盒里了');
+    if (readTapeBox().length > before) {
+      selectedShelfId = null;
+      toast('已放入磁带盒');
+      render();
+    } else {
+      toast('这盘已经在磁带盒里了');
+    }
+  });
+
+  // 点空白处或按 Esc 取消选中，磁带盒高亮随之结束
+  view.addEventListener('click', e => {
+    if (!selectedShelfId) return;
+    if (e.target.closest && e.target.closest('.shelf-tape, .tape-box-panel, .search-bar, .drawer-head, .modal, .modal-overlay')) return;
+    clearShelfSelection();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') clearShelfSelection();
   });
 
   // 把盒内磁带拖到货架区域（磁带盒以外）即移除
@@ -555,110 +606,6 @@ function initTapeBoxPanel() {
       toast('已从磁带盒移除');
     }
   });
-}
-
-// ===== 详情弹窗「放入磁带盒」：进入拖拽携带状态，放进常驻磁带盒 =====
-let tapeCarry = null;
-
-function startCarryToBox(track) {
-  const list = readTapeBox();
-  if (list.some(t => t.id === track.id)) {
-    closeModal('detailModal');
-    toast('这盘已经在磁带盒里了');
-    return;
-  }
-  if (list.length >= TAPE_BOX_MAX) {
-    toast('磁带盒已满（最多 12 盘）');
-    return;
-  }
-  const btn = document.getElementById('detailTapeBtn');
-  const r = btn ? btn.getBoundingClientRect() : null;
-  closeModal('detailModal');
-  endCarry();
-
-  const panel = document.getElementById('tapeBoxPanel');
-  if (!panel) {
-    addToTapeBox(track, { deferSwitch: true });
-    toast('已放入磁带盒');
-    render();
-    return;
-  }
-  const idx = state.currentTracks.findIndex(t => t.id === track.id);
-  const skin = track.skin || TAPE_SKINS[(idx < 0 ? 0 : idx) % TAPE_SKINS.length];
-  const item = {
-    id: track.id,
-    title: track.title || 'UNTITLED',
-    colors: { shell: skin.shell, label: skin.label, band: skin.band, ink: skin.ink, reel: skin.reel },
-  };
-  const ghost = document.createElement('div');
-  ghost.className = 'tbp-ghost';
-  ghost.innerHTML = boxSlotHTML(item);
-  const slot = ghost.firstElementChild;
-  if (slot) slot.removeAttribute('draggable');
-  ghost.style.left = (r ? r.left + r.width * 0.5 : window.innerWidth * 0.5) + 'px';
-  ghost.style.top = (r ? r.top + r.height * 0.5 : window.innerHeight * 0.5) + 'px';
-  document.body.appendChild(ghost);
-
-  tapeCarry = { track, ghost, panel };
-  panel.classList.add('awaiting-drop');
-  const hint = document.getElementById('tapeBoxHint');
-  if (hint) hint.textContent = '把磁带移进磁带盒即可放入 · Esc 取消';
-  panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  document.addEventListener('pointermove', onCarryMove, true);
-  document.addEventListener('click', onCarryClick, true);
-  document.addEventListener('keydown', onCarryKey, true);
-  toast('把磁带拖进磁带盒');
-}
-
-function onCarryMove(e) {
-  if (!tapeCarry) return;
-  tapeCarry.ghost.style.left = e.clientX + 'px';
-  tapeCarry.ghost.style.top = e.clientY + 'px';
-  const r = tapeCarry.panel.getBoundingClientRect();
-  const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-  const full = readTapeBox().length >= TAPE_BOX_MAX;
-  tapeCarry.panel.classList.toggle('drop-hi', inside && !full);
-  tapeCarry.panel.classList.toggle('reject', inside && full);
-  tapeCarry.inside = inside;
-  if (inside && !full) finishCarry(true);
-}
-
-function onCarryClick(e) {
-  if (!tapeCarry) return;
-  const r = tapeCarry.panel.getBoundingClientRect();
-  const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-  finishCarry(inside);
-}
-
-function onCarryKey(e) {
-  if (e.key === 'Escape') finishCarry(false);
-}
-
-function finishCarry(place) {
-  if (!tapeCarry) return;
-  const track = tapeCarry.track;
-  endCarry();
-  if (!place) return;
-  const before = readTapeBox().length;
-  addToTapeBox(track, { deferSwitch: true });
-  if (readTapeBox().length > before) {
-    toast('已放入磁带盒');
-    render();
-  } else {
-    toast('磁带盒已满（最多 12 盘）');
-  }
-}
-
-function endCarry() {
-  if (!tapeCarry) return;
-  tapeCarry.ghost.remove();
-  tapeCarry.panel.classList.remove('awaiting-drop', 'drop-hi', 'reject');
-  const hint = document.getElementById('tapeBoxHint');
-  if (hint) hint.textContent = '拖磁带进来加入 · 拖出去移除';
-  document.removeEventListener('pointermove', onCarryMove, true);
-  document.removeEventListener('click', onCarryClick, true);
-  document.removeEventListener('keydown', onCarryKey, true);
-  tapeCarry = null;
 }
 
 // 按编曲库分类把磁带装进各自的抽屉
@@ -722,8 +669,10 @@ function bindShelfInteractions() {
   if (!shelf) return;
 
   shelf.querySelectorAll('.shelf-tape').forEach(el => {
-    el.onclick = () => openDetail(state.currentTracks[parseInt(el.dataset.idx, 10)]);
+    el.onclick = () => selectShelfTape(el.dataset.trackId || null);
+    el.ondblclick = () => openDetail(state.currentTracks[parseInt(el.dataset.idx, 10)]);
     el.addEventListener('dragstart', e => {
+      selectShelfTape(el.dataset.trackId || null);
       try {
         e.dataTransfer.setData('text/plain', 'shelf:' + (el.dataset.trackId || ''));
         e.dataTransfer.effectAllowed = 'move';
@@ -732,6 +681,7 @@ function bindShelfInteractions() {
     });
     el.addEventListener('dragend', () => el.classList.remove('dragging'));
   });
+  syncShelfSelection();
 
   shelf.querySelectorAll('.drawer-head').forEach(head => {
     head.onclick = () => {
@@ -1114,7 +1064,6 @@ function openDetail(track) {
   const modal = document.getElementById('detailModal');
   const content = document.getElementById('detailContent');
   const grad = COLORS[track.color] || COLORS.aurora;
-  const idx = state.currentTracks.findIndex(t => t.id === track.id);
 
   content.innerHTML = `
     <div class="modal-header">
@@ -1140,23 +1089,11 @@ function openDetail(track) {
           <div class="card-tags">${track.tags.map(tag => `<span class="card-tag">${escapeHTML(tag)}</span>`).join('')}</div>
         </div>
       ` : ''}
-      <div class="detail-actions">
-        <button class="btn btn-play-big" id="detailPlayBtn">▶ 立即播放</button>
-        <button class="btn btn-download-big" id="detailTapeBtn">📼 放入磁带盒</button>
-        <button class="btn btn-download-big" id="detailDlBtn">⬇ 下载</button>
-      </div>
     </div>
   `;
 
   content.querySelector('.close-btn').onclick = () => closeModal('detailModal');
   content.querySelectorAll('.close-btn').forEach(b => b.onclick = () => closeModal('detailModal'));
-
-  document.getElementById('detailPlayBtn').onclick = () => {
-    playTrack(idx);
-    closeModal('detailModal');
-  };
-  document.getElementById('detailDlBtn').onclick = () => downloadTrack(track);
-  document.getElementById('detailTapeBtn').onclick = () => startCarryToBox(track);
 
   openModal('detailModal');
 }
