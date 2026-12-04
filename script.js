@@ -2,86 +2,140 @@
    🎨 LDK 编曲宇宙 - 主脚本
    ======================================== */
 
-// ===== 1. 迷幻粒子背景 =====
-(function initParticles() {
-  const canvas = document.getElementById('particleCanvas');
-  const ctx = canvas.getContext('2d');
-  let particles = [];
-  let mouse = { x: null, y: null, radius: 150 };
+// ===== 1. 背景：Balatro 风红蓝紫涡旋（WebGL 流场） =====
+(function initVortexBackground() {
+  const canvas = document.getElementById('vortexCanvas');
+  const layer = document.querySelector('.bg-layer');
+  if (!canvas || !layer) return;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gl = canvas.getContext('webgl', {
+    antialias: false, alpha: false, depth: false, stencil: false,
+    powerPreference: 'low-power', preserveDrawingBuffer: false
+  }) || canvas.getContext('experimental-webgl');
+  if (!gl) { layer.classList.add('no-webgl'); return; }
 
+  const VS = 'attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }';
+  const FS = `precision mediump float;
+uniform vec2 uRes;
+uniform float uTime;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash(i), b = hash(i + vec2(1.0, 0.0));
+  float c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm(vec2 p){
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.3); a *= 0.5; }
+  return v;
+}
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+  float r = length(uv);
+  float ang = atan(uv.y, uv.x) + uTime * 0.05 + 1.15 / (r + 0.62);
+  vec2 p = vec2(cos(ang), sin(ang)) * (r * 2.35 + 0.1);
+  vec2 q = vec2(
+    fbm(p + uTime * 0.035),
+    fbm(p + vec2(4.7, 2.3) - uTime * 0.028)
+  );
+  vec2 w = vec2(
+    fbm(p + 2.4 * q + vec2(1.9, 7.1)),
+    fbm(p + 2.4 * q + vec2(8.3, 3.7) + uTime * 0.015)
+  );
+  float n = fbm(p + 2.15 * w);
+  float band = fbm(p * 1.35 - 1.7 * w + vec2(3.2, 1.4));
+  vec3 col = vec3(0.022, 0.018, 0.045);
+  vec3 purple = vec3(0.115, 0.035, 0.205);
+  vec3 blue = vec3(0.025, 0.075, 0.215);
+  vec3 red = vec3(0.235, 0.028, 0.070);
+  col = mix(col, purple, smoothstep(0.18, 0.90, n));
+  col = mix(col, blue, smoothstep(0.30, 0.95, band) * 0.70);
+  col = mix(col, red, smoothstep(0.52, 0.96, w.x * 0.5 + 0.5) * 0.55);
+  float center = smoothstep(1.15, 0.02, r);
+  col *= 0.62 + 0.38 * center;
+  float vig = smoothstep(1.35, 0.18, r);
+  col *= 0.34 + 0.66 * vig;
+  col += (hash(gl_FragCoord.xy + vec2(uTime * 13.0, uTime * 7.0)) - 0.5) * 0.018;
+  col *= 1.0 - 0.03 * (0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159265));
+  gl_FragColor = vec4(max(col, 0.0), 1.0);
+}`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.warn('[bg] shader error', gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+  const vs = compile(gl.VERTEX_SHADER, VS);
+  const fs = compile(gl.FRAGMENT_SHADER, FS);
+  if (!vs || !fs) { layer.classList.add('no-webgl'); return; }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.warn('[bg] program error', gl.getProgramInfoLog(prog));
+    layer.classList.add('no-webgl');
+    return;
+  }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  const uRes = gl.getUniformLocation(prog, 'uRes');
+  const uTime = gl.getUniformLocation(prog, 'uTime');
+
+  let raf = 0, resizeRaf = 0, last = 0, w = 0, h = 0, t = reduce ? 14 : 0;
+
+  function render() {
+    gl.uniform1f(uTime, t);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
   function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const nw = Math.max(1, Math.round(canvas.clientWidth));
+    const nh = Math.max(1, Math.round(canvas.clientHeight));
+    if (nw === w && nh === h) return;
+    w = nw; h = nh;
+    canvas.width = nw; canvas.height = nh;
+    gl.viewport(0, 0, nw, nh);
+    gl.uniform2f(uRes, nw, nh);
+    render();
   }
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    if (!last) last = now;
+    t += Math.min(0.05, (now - last) / 1000) * 0.22;
+    last = now;
+    render();
+  }
+  function start() {
+    if (raf) return;
+    last = 0;
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  }
+
   resize();
-  window.addEventListener('resize', resize);
-  window.addEventListener('mousemove', e => {
-    mouse.x = e.clientX; mouse.y = e.clientY;
+  if (!reduce) start();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stop();
+    else if (!reduce) start();
   });
-
-  class Particle {
-    constructor() { this.reset(); }
-    reset() {
-      this.x = Math.random() * canvas.width;
-      this.y = Math.random() * canvas.height;
-      this.size = Math.random() * 2 + 0.5;
-      this.speedX = (Math.random() - 0.5) * 0.6;
-      this.speedY = (Math.random() - 0.5) * 0.6;
-      const hues = [270, 180, 300, 160, 200];
-      this.hue = hues[Math.floor(Math.random() * hues.length)];
-      this.alpha = Math.random() * 0.6 + 0.2;
-    }
-    update() {
-      this.x += this.speedX;
-      this.y += this.speedY;
-      // 鼠标吸引
-      if (mouse.x !== null) {
-        const dx = mouse.x - this.x;
-        const dy = mouse.y - this.y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        if (dist < mouse.radius) {
-          const force = (mouse.radius - dist) / mouse.radius;
-          this.x -= dx * force * 0.02;
-          this.y -= dy * force * 0.02;
-        }
-      }
-      if (this.x < 0 || this.x > canvas.width) this.speedX *= -1;
-      if (this.y < 0 || this.y > canvas.height) this.speedY *= -1;
-    }
-    draw() {
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${this.hue}, 80%, 70%, ${this.alpha})`;
-      ctx.fill();
-    }
-  }
-
-  // 生成粒子
-  const count = Math.min(120, Math.floor(canvas.width * canvas.height / 15000));
-  for (let i = 0; i < count; i++) particles.push(new Particle());
-
-  function animate() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    particles.forEach(p => { p.update(); p.draw(); });
-    // 连线
-    for (let i = 0; i < particles.length; i++) {
-      for (let j = i + 1; j < particles.length; j++) {
-        const dx = particles[i].x - particles[j].x;
-        const dy = particles[i].y - particles[j].y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        if (dist < 120) {
-          ctx.beginPath();
-          ctx.strokeStyle = `hsla(${(particles[i].hue + particles[j].hue) / 2}, 70%, 65%, ${(1 - dist/120) * 0.15})`;
-          ctx.lineWidth = 0.5;
-          ctx.moveTo(particles[i].x, particles[i].y);
-          ctx.lineTo(particles[j].x, particles[j].y);
-          ctx.stroke();
-        }
-      }
-    }
-    requestAnimationFrame(animate);
-  }
-  animate();
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(resize);
+  });
 })();
 
 

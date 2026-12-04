@@ -24,58 +24,38 @@ body {
   min-height: 100vh;
 }
 
-/* ===== 迷幻背景层 ===== */
+/* ===== 背景层：Balatro 风红蓝紫涡旋 ===== */
 .bg-layer {
   position: fixed; inset: 0; z-index: 0;
-  background: radial-gradient(ellipse at 20% 30%, #1a0a2e 0%, transparent 50%),
-              radial-gradient(ellipse at 80% 70%, #0a1a2e 0%, transparent 50%),
-              radial-gradient(ellipse at 50% 50%, #0d0d1f 0%, #050510 100%);
+  overflow: hidden;
+  background: #05040a;
 }
-#particleCanvas { position: absolute; inset: 0; z-index: 1; }
-.gradient-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(100px);
-  opacity: 0.5;
-  z-index: 0;
-  animation: float 20s ease-in-out infinite;
-}
-.orb-1 {
-  width: 600px; height: 600px;
-  background: radial-gradient(circle, #a855f7, transparent 70%);
-  top: -10%; left: -10%;
-  animation-delay: 0s;
-}
-.orb-2 {
-  width: 500px; height: 500px;
-  background: radial-gradient(circle, #00ffd5, transparent 70%);
-  bottom: -10%; right: -10%;
-  animation-delay: -7s;
-}
-.orb-3 {
-  width: 400px; height: 400px;
-  background: radial-gradient(circle, #ff3df5, transparent 70%);
-  top: 40%; left: 60%;
-  animation-delay: -14s;
-}
-@keyframes float {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  25% { transform: translate(50px, -30px) scale(1.1); }
-  50% { transform: translate(-30px, 50px) scale(0.95); }
-  75% { transform: translate(40px, 30px) scale(1.05); }
-}
-.grid-overlay {
+#vortexCanvas {
   position: absolute; inset: 0;
-  background-image:
-    linear-gradient(rgba(168, 85, 247, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(168, 85, 247, 0.04) 1px, transparent 1px);
-  background-size: 60px 60px;
-  animation: grid-move 30s linear infinite;
+  display: block;
+  width: 100%; height: 100%;
+  opacity: .94;
 }
-@keyframes grid-move {
-  0% { background-position: 0 0; }
-  100% { background-position: 60px 60px; }
+.bg-vignette {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 44%,
+    rgba(0, 0, 0, 0) 24%,
+    rgba(0, 0, 0, .32) 64%,
+    rgba(0, 0, 0, .74) 100%);
 }
+/* 不支持 WebGL 时的静态近似底图 */
+.bg-layer.no-webgl #vortexCanvas { display: none; }
+.bg-layer.no-webgl::before {
+  content: "";
+  position: absolute; inset: -25%;
+  background: conic-gradient(from 20deg at 50% 50%,
+    #160a28, #0a1a33, #2a0a18, #160a28, #0a1a33, #2a0a18, #160a28);
+  filter: blur(60px) saturate(.85);
+  opacity: .55;
+  animation: bgSpin 140s linear infinite;
+}
+@keyframes bgSpin { to { transform: rotate(360deg); } }
 
 /* ===== 主容器 ===== */
 .main-container {
@@ -1121,44 +1101,50 @@ body {
   border-radius: 0; border: 3px solid #0b0c0e;
   background: #c8c0a9; color: #121316;
 }
-.view-tabs { gap: 8px; }
+.view-tabs { gap: 10px; margin-bottom: 20px; }
 .view-tab {
-  display: inline-flex; align-items: center; gap: 9px;
+  display: inline-flex; align-items: center; gap: 10px;
   border-radius: 0; border: 3px solid #0b0c0e;
   background: #24262c; color: #9aa0ab;
   font-family: 'Noto Sans SC', sans-serif;
-  font-size: 12px; font-weight: 700; letter-spacing: 2px;
-  padding: 11px 15px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 4px 0 #0a0b0d;
+  font-size: 14px; font-weight: 700; letter-spacing: 2px;
+  padding: 14px 22px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 5px 0 #0a0b0d;
   transition: background .16s ease, color .16s ease, box-shadow .1s ease, transform .1s ease;
 }
 .vt-ico {
-  display: block; width: 19px; height: 19px;
+  display: block; width: 24px; height: 24px;
   color: #7f8794;
   transition: color .16s ease;
 }
 .vt-ico svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
 .vt-text { white-space: nowrap; }
-.view-tab:hover { background: #31343b; color: #ded8c6; border-color: #0b0c0e; }
+.view-tab:hover {
+  background: #3a3d46; color: #f2ecd8;
+  border-color: #0b0c0e;
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 6px 0 #0a0b0d;
+}
 .view-tab:hover .vt-ico { color: #f0c63c; }
 .view-tab:active {
-  transform: translateY(2px);
+  transform: translateY(3px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 2px 0 #0a0b0d;
 }
 .view-tab.active {
-  background: #c8c0a9; color: #121316;
-  box-shadow: inset 0 -3px 0 #a79f89, 0 4px 0 #5e594b;
+  background: #d6cdb2; color: #101114;
+  box-shadow: inset 0 -4px 0 #a79f89, inset 0 1px 0 #f4eeda, 0 5px 0 #5e594b;
   background-image: none; border-color: #0b0c0e;
 }
-.view-tab.active .vt-ico { color: #121316; }
+.view-tab.active:hover { background: #ddd4bb; color: #101114; transform: none; }
+.view-tab.active .vt-ico { color: #101114; }
 .view-tab:focus-visible { outline: 2px solid #f0c63c; outline-offset: 2px; }
 @media (max-width: 640px) {
-  .view-tab { padding: 9px 11px; gap: 7px; font-size: 11px; letter-spacing: 1px; }
-  .vt-ico { width: 17px; height: 17px; }
+  .view-tab { padding: 11px 14px; gap: 8px; font-size: 13px; letter-spacing: 1px; }
+  .vt-ico { width: 21px; height: 21px; }
 }
 #libraryView.active, #genreView.active {
   border: 3px solid #0b0c0e;
-  background: rgba(16, 17, 20, .92);
+  background: rgba(14, 15, 19, .80);
   padding: 18px;
   box-shadow: 0 6px 0 rgba(0, 0, 0, .45);
 }
@@ -1414,7 +1400,7 @@ body {
   display: flex; align-items: flex-start; gap: 22px;
   padding: 18px; margin-bottom: 18px;
   border: 3px solid #0b0c0e;
-  background: rgba(16, 17, 20, .92);
+  background: rgba(14, 15, 19, .80);
   overflow-x: auto;
 }
 .mm-root {

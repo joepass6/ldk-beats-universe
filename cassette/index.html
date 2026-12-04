@@ -129,39 +129,427 @@ body {
 		</div>
 
 		<script>
-		// 传输层优化：优先取 index.wasm.gz，用 DecompressionStream 解压后再交给引擎。
-		// 这样在任意静态服务器（不带 gzip 配置）上，wasm 从 37.7MB 降到约 9.5MB；
-		// 若 .gz 不存在、服务器已自行编码，或浏览器不支持流式解压，则原样回退到 index.wasm。
-		// 注意：升级 Godot 版本重新导出后，index.wasm 会变化，必须同步重新生成 index.wasm.gz。
+		// ===== 真实加载耗时打点（仅 ?perf=1 开启；正常访问只有一次正则判断，零常驻开销）=====
+		(function () {
+			var on = /[?&]perf=1(?:&|$)/.test(location.search);
+			var P = window.__ldkPerf = { enabled: on };
+			if (!on) return;
+			P.startedAt = performance.now();
+			P.epoch0 = Date.now();
+			P.marks = [];
+			P.byName = {};
+			P.mark = function (name, extra) {
+				var m = { name: name, t: Math.round(performance.now() * 10) / 10, epoch: Date.now() };
+				if (extra) m.extra = extra;
+				P.marks.push(m);
+				P.byName[name] = m;
+				return m;
+			};
+			P.mark('perf:start');
+
+			// 主线程长任务：判断解压/编译是否在拖慢页面
+			try {
+				new PerformanceObserver(function (list) {
+					list.getEntries().forEach(function (e) {
+						(P.longtasks = P.longtasks || []).push({ start: Math.round(e.startTime), dur: Math.round(e.duration) });
+					});
+				}).observe({ type: 'longtask', buffered: true });
+			} catch (e) {}
+
+			// 给流套一层计数：记录首块/末块时间与总字节，数据原样透传
+			P.meter = function (stream, key) {
+				var reader = stream.getReader();
+				var total = 0;
+				return new ReadableStream({
+					pull: function (ctrl) {
+						return reader.read().then(function (r) {
+							if (r.done) {
+								P.mark(key + ':done', { bytes: total });
+								ctrl.close();
+								return;
+							}
+							if (!P.byName[key + ':first']) P.mark(key + ':first');
+							total += r.value.byteLength;
+							ctrl.enqueue(r.value);
+						}, function (err) { ctrl.error(err); });
+					}
+				});
+			};
+
+			// WebGL 上下文创建耗时与真实渲染器（判断是不是软件渲染拖慢了初始化）
+			try {
+				var origGetContext = HTMLCanvasElement.prototype.getContext;
+				HTMLCanvasElement.prototype.getContext = function (type) {
+					if (!/webgl/i.test(String(type))) return origGetContext.apply(this, arguments);
+					P.mark('gl:getContext-start', { type: String(type) });
+					var ctx = origGetContext.apply(this, arguments);
+					P.mark('gl:getContext-done', { ok: !!ctx });
+					if (ctx) {
+						try {
+							var dbg = ctx.getExtension('WEBGL_debug_renderer_info');
+							P.renderer = dbg ? ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER);
+							P.vendor = dbg ? ctx.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : ctx.getParameter(ctx.VENDOR);
+						} catch (e) {}
+					}
+					return ctx;
+				};
+			} catch (e) {}
+
+			// WebGL 调用耗时统计（找初始化阶段究竟是 shader 编译还是别的东西在吃时间）
+			try {
+				var gl2 = window.WebGL2RenderingContext;
+				if (gl2) {
+					['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter',
+						'texImage2D', 'texSubImage2D', 'bufferData', 'bufferSubData',
+						'drawArrays', 'drawElements', 'readPixels', 'getExtension'].forEach(function (name) {
+						var proto = gl2.prototype;
+						var orig = proto[name];
+						if (typeof orig !== 'function') return;
+						proto[name] = function () {
+							var t0 = performance.now();
+							var out = orig.apply(this, arguments);
+							var dt = performance.now() - t0;
+							var s = P.glStats || (P.glStats = {});
+							var e = s[name] || (s[name] = { n: 0, ms: 0, max: 0 });
+							e.n++;
+							e.ms += dt;
+							if (dt > e.max) e.max = dt;
+							if (dt > 20) {
+								P.glSlow = P.glSlow || [];
+								if (P.glSlow.length < 200) {
+									P.glSlow.push({ name: name, ms: Math.round(dt * 10) / 10, at: Math.round((t0 - P.startedAt) * 10) / 10 });
+								}
+							}
+							return out;
+						};
+					});
+				}
+			} catch (e) {}
+
+			// wasm 编译/实例化耗时（流式编译会和下载/解压重叠）
+			try {
+				var origStreaming = WebAssembly.instantiateStreaming;
+				if (origStreaming) {
+					WebAssembly.instantiateStreaming = function () {
+						P.mark('wasm:compile-start');
+						return origStreaming.apply(WebAssembly, arguments).then(function (r) {
+							P.mark('wasm:compile-done');
+							return r;
+						}, function (e) {
+							P.mark('wasm:compile-fail', { error: String(e) });
+							throw e;
+						});
+					};
+				}
+				var origInstantiate = WebAssembly.instantiate;
+				WebAssembly.instantiate = function () {
+					P.mark('wasm:instantiate-start');
+					return origInstantiate.apply(WebAssembly, arguments).then(function (r) {
+						P.mark('wasm:instantiate-done');
+						return r;
+					});
+				};
+			} catch (e) {}
+
+			// pck 由引擎自己 fetch：包一层计数（不改变内容），确认它和 wasm 是否并行
+			var nativeFetch = window.fetch.bind(window);
+			window.fetch = function (input, init) {
+				var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+				if (!/(^|\/)index\.pck(\?|$)/.test(url)) return nativeFetch(input, init);
+				P.mark('pck:fetch-start');
+				return nativeFetch(input, init).then(function (res) {
+					P.mark('pck:headers', { status: res.status, len: res.headers.get('content-length') || '' });
+					if (!res.ok || !res.body) return res;
+					return new Response(P.meter(res.body, 'pck'), {
+						status: res.status,
+						statusText: res.statusText,
+						headers: res.headers,
+					});
+				});
+			};
+
+			// Godot 场景就绪时 main.gd 会 parent.postMessage({type:'ldk-tape-ready'})；
+			// 从这里截获，拿到「真正可操作」的时间点。
+			var target = (window.parent && window.parent !== window) ? window.parent : window;
+			try {
+				var origPost = target.postMessage;
+				target.postMessage = function (msg, origin) {
+					try {
+						if (msg && msg.type === 'ldk-tape-ready') {
+							P.mark('scene:ready');
+							target.postMessage = origPost;
+							P.finish();
+						}
+					} catch (e) {}
+					return origPost.apply(target, arguments);
+				};
+			} catch (e) {}
+
+			P.finish = function () {
+				if (P.summary) return P.summary;
+				var B = P.byName;
+				function at(n) { return B[n] ? B[n].t : null; }
+				function ms(a, b) {
+					var x = at(a), y = at(b);
+					return (x === null || y === null) ? null : Math.round((y - x) * 10) / 10;
+				}
+				function by(n) {
+					var m = B[n];
+					return (m && m.extra && typeof m.extra.bytes === 'number') ? m.extra.bytes : null;
+				}
+				var prog = P.marks.filter(function (m) { return m.name === 'engine:progress'; });
+				var lt = P.longtasks || [];
+				var ltTotal = 0, ltMax = 0;
+				lt.forEach(function (e) { ltTotal += e.dur; ltMax = Math.max(ltMax, e.dur); });
+				var resources = [];
+				try {
+					resources = performance.getEntriesByType('resource').filter(function (e) {
+						return /(index\.(wasm|pck|js)(\.gz|\.br)?|audio\.worklet\.js)(\?|$)/.test(e.name);
+					}).map(function (e) {
+						return {
+							name: e.name.split('/').pop(),
+							start: Math.round(e.startTime),
+							ttfb: Math.round((e.responseStart - e.startTime) * 10) / 10,
+							dur: Math.round((e.responseEnd - e.startTime) * 10) / 10,
+							encoded: e.encodedBodySize,
+							decoded: e.decodedBodySize,
+						};
+					});
+				} catch (e) {}
+				try {
+					P.summary = {
+						totalMs: ms('perf:start', 'scene:ready'),
+						epochStart: P.epoch0,
+						epochReady: B['scene:ready'] ? B['scene:ready'].epoch : null,
+						wasm: {
+							ttfbMs: ms('wasm:fetch-start', 'wasm:headers'),
+							downloadMs: ms('wasm:headers', by('br:done') !== null ? 'br:done' : 'gz:done'),
+							transferMs: ms('br:first', 'br:done') !== null ? ms('br:first', 'br:done') : ms('gz:first', 'gz:done'),
+							transport: by('br:done') !== null ? 'br' : (by('gz:done') !== null ? 'gzip' : 'native'),
+							compressedBytes: by('br:done') !== null ? by('br:done') : by('gz:done'),
+							uncompressedBytes: by('wasmout:done'),
+							decompressMs: ms('wasmout:first', 'wasmout:done'),
+							decompressLagMs: ms('br:done', 'wasmout:done') !== null ? ms('br:done', 'wasmout:done') : ms('gz:done', 'wasmout:done'),
+							compileMs: ms('wasm:compile-start', 'wasm:compile-done'),
+							compileDoneAtMs: ms('perf:start', 'wasm:compile-done'),
+							fallback: !!B['wasm:fallback'] || !!B['wasm:error'],
+						},
+						pck: {
+							ttfbMs: ms('pck:fetch-start', 'pck:headers'),
+							downloadMs: ms('pck:headers', 'pck:done'),
+							bytes: by('pck:done'),
+						},
+						engine: {
+							startGameAtMs: ms('perf:start', 'engine:startGame'),
+							initMs: ms('engine:startGame', 'engine:startGame-resolved'),
+							firstFrameMs: ms('engine:startGame-resolved', 'scene:ready'),
+							progressSamples: prog.length,
+							progressLast: prog.length ? prog[prog.length - 1].extra : null,
+						},
+						gl: {
+							contextMs: ms('gl:getContext-start', 'gl:getContext-done'),
+							contextStartMs: ms('perf:start', 'gl:getContext-start'),
+							renderer: P.renderer || null,
+							vendor: P.vendor || null,
+							stats: P.glStats || null,
+							slow: P.glSlow || null,
+						},
+						longtasks: { count: lt.length, totalMs: ltTotal, maxMs: ltMax },
+						resources: resources,
+						marks: P.marks.filter(function (m) { return m.name !== 'engine:progress'; }).map(function (m) {
+							var o = { name: m.name, t: m.t };
+							if (m.extra) o.extra = m.extra;
+							return o;
+						}),
+					};
+					console.log('[ldk-perf] ' + JSON.stringify(P.summary));
+					try {
+						if (target !== window) target.postMessage({ type: 'ldk-perf', summary: P.summary }, '*');
+					} catch (e) {}
+				} catch (e) {
+					P.summary = { error: String(e) };
+					console.log('[ldk-perf] failed: ' + e);
+				}
+				return P.summary;
+			};
+		})();
+		</script>
+		<script>
+		// 传输层优化（按体积优先）：
+		// 1) index.wasm.br（Brotli 6.5MB）→ 内置 brotli-dec-wasm 流式解压，比 gzip 小 31%；
+		// 2) 回退 index.wasm.gz（9.4MB）→ DecompressionStream；
+		// 3) 最后回退 index.wasm（37.7MB，服务器自带压缩时直接流式编译）。
+		// 重新导出 Godot 后必须同步重新生成 index.wasm.br / index.wasm.gz。
 		(function () {
 			if (typeof DecompressionStream === 'undefined') {
 				return;
 			}
+			var P = window.__ldkPerf;
+			var perf = !!(P && P.enabled);
 			var nativeFetch = window.fetch.bind(window);
-			window.fetch = function (input, init) {
-				var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-				if (!/\.wasm$/.test(url) || /\.side\.wasm$/.test(url)) {
-					return nativeFetch(input, init);
-				}
-				var gz = url + '.gz';
-				return nativeFetch(gz, init).then(function (res) {
+			var brotliMod = null;
+			var brotliBroken = /[?&]nobr=1/.test(location.search);
+			var decoderWasm = /brotli_dec_wasm_bg\.wasm$/;
+
+			function mark(name, extra) {
+				if (perf) P.mark(name, extra);
+			}
+			function urlOf(input) {
+				if (typeof input === 'string') return input;
+				if (!input) return '';
+				return input.url || input.href || '';
+			}
+			function headersFor(res) {
+				var headers = new Headers(res.headers);
+				headers.set('content-type', 'application/wasm');
+				headers.delete('content-length');
+				headers.delete('content-encoding');
+				return headers;
+			}
+
+			function fetchGzip(input, url, init) {
+				return nativeFetch(url + '.gz', init).then(function (res) {
+					mark('wasm:headers', {
+						status: res.status,
+						encoding: res.headers.get('content-encoding') || '',
+						length: res.headers.get('content-length') || '',
+					});
 					if (!res.ok) {
+						mark('wasm:fallback');
 						return nativeFetch(input, init);
 					}
 					if ((res.headers.get('content-encoding') || '').indexOf('gzip') !== -1) {
-						return res;
+						return new Response(res.body, {
+							status: res.status,
+							statusText: res.statusText,
+							headers: headersFor(res),
+						});
 					}
-					var headers = new Headers(res.headers);
-					headers.set('content-type', 'application/wasm');
-					headers.delete('content-length');
-					headers.delete('content-encoding');
-					return new Response(res.body.pipeThrough(new DecompressionStream('gzip')), {
+					var src = perf ? P.meter(res.body, 'gz') : res.body;
+					var body = src.pipeThrough(new DecompressionStream('gzip'));
+					if (perf) body = P.meter(body, 'wasmout');
+					return new Response(body, {
 						status: 200,
 						statusText: 'OK',
-						headers: headers,
+						headers: headersFor(res),
 					});
 				}).catch(function () {
+					mark('wasm:error');
 					return nativeFetch(input, init);
+				});
+			}
+
+			function brotliStream(mod, src) {
+				var dec = new mod.DecompressStream();
+				var Result = mod.BrotliStreamResultCode;
+				var OUT = 262144;
+				var done = false;
+
+				function pump(input, ctrl) {
+					if (done) return;
+					for (var guard = 0; guard < 20000; guard++) {
+						var r = dec.decompress(input, OUT);
+						if (r.buf.length) ctrl.enqueue(r.buf);
+						input = input.subarray(r.input_offset);
+						if (r.code === Result.ResultSuccess) {
+							done = true;
+							try { dec.free(); } catch (e) {}
+							return;
+						}
+						if (r.code === Result.NeedsMoreInput) {
+							// 输入已全部喂完但还有缓冲输出时，继续用空输入抽取
+							if (input.length > 0) continue;
+							return;
+						}
+						// NeedsMoreOutput：继续解码（即使当前输入已耗尽也要把缓冲吐完）
+						if (input.length === 0 && r.buf.length === 0) return;
+					}
+				}
+
+				return src.pipeThrough(new TransformStream({
+					transform: function (chunk, ctrl) {
+						try {
+							pump(chunk, ctrl);
+						} catch (e) {
+							brotliBroken = true;
+							ctrl.error(e);
+						}
+					},
+					flush: function (ctrl) {
+						try {
+							if (!done) pump(new Uint8Array(0), ctrl);
+						} catch (e) {
+							brotliBroken = true;
+							ctrl.error(e);
+						}
+					},
+				}));
+			}
+
+			function fetchBrotli(input, url, init, mod) {
+				return nativeFetch(url + '.br', init).then(function (res) {
+					mark('wasm:headers', {
+						status: res.status,
+						encoding: 'br',
+						length: res.headers.get('content-length') || '',
+					});
+					if (!res.ok) {
+						brotliBroken = true;
+						return null;
+					}
+					if ((res.headers.get('content-encoding') || '').indexOf('br') !== -1) {
+						return new Response(res.body, {
+							status: res.status,
+							statusText: res.statusText,
+							headers: headersFor(res),
+						});
+					}
+					var src = perf ? P.meter(res.body, 'br') : res.body;
+					var body = brotliStream(mod, src);
+					if (perf) body = P.meter(body, 'wasmout');
+					return new Response(body, {
+						status: 200,
+						statusText: 'OK',
+						headers: headersFor(res),
+					});
+				}).catch(function () { return null; });
+			}
+
+			// 解码器（约 100KB gz）与主 wasm 并行加载；就绪前最多等 2.5s，超时直接走 gzip
+			var ready = new Promise(function (resolve) {
+				if (typeof TransformStream === 'undefined') {
+					resolve(null);
+					return;
+				}
+				import('./brotli-dec.js').then(function (ns) {
+					return ns.default().then(function () { return ns; });
+				}).then(function (mod) {
+					brotliMod = mod;
+					resolve(mod);
+				}).catch(function () {
+					brotliBroken = true;
+					resolve(null);
+				});
+				setTimeout(function () { resolve(brotliMod); }, 2500);
+			});
+
+			window.fetch = function (input, init) {
+				var url = urlOf(input);
+				if (!/\.wasm$/.test(url) || /\.side\.wasm$/.test(url)) {
+					return nativeFetch(input, init);
+				}
+				mark('wasm:fetch-start', { url: url.split('/').pop() });
+				if (decoderWasm.test(url)) {
+					return fetchGzip(input, url, init);
+				}
+				if (brotliBroken) {
+					return fetchGzip(input, url, init);
+				}
+				return ready.then(function (mod) {
+					if (!mod || brotliBroken) return fetchGzip(input, url, init);
+					return fetchBrotli(input, url, init, mod).then(function (resp) {
+						return resp || fetchGzip(input, url, init);
+					});
 				});
 			};
 		})();
@@ -171,6 +559,29 @@ body {
 const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1089720,"index.wasm":37685705},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
+
+// 性能打点（仅 ?perf=1）：记录 startGame 调用/完成与进度回调时间
+(function () {
+	const perf = window.__ldkPerf;
+	if (!perf || !perf.enabled) return;
+	const orig = engine.startGame.bind(engine);
+	engine.startGame = function (opts) {
+		perf.mark('engine:startGame');
+		const userProgress = opts && opts.onProgress;
+		return orig(Object.assign({}, opts, {
+			onProgress: function (cur, tot) {
+				perf.mark('engine:progress', { cur: cur, tot: tot });
+				if (cur > 0 && tot > 0 && cur >= tot && !perf.byName['engine:progress-done']) {
+					perf.mark('engine:progress-done');
+				}
+				if (userProgress) userProgress(cur, tot);
+			},
+		})).then(function (r) {
+			perf.mark('engine:startGame-resolved');
+			return r;
+		});
+	};
+})();
 
 (function () {
 	const statusOverlay = document.getElementById('status');
