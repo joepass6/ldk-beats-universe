@@ -7,6 +7,7 @@
   const canvas = document.getElementById('vortexCanvas');
   const layer = document.querySelector('.bg-layer');
   if (!canvas || !layer) return;
+  try {
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const gl = canvas.getContext('webgl', {
     antialias: false, alpha: false, depth: false, stencil: false,
@@ -28,7 +29,7 @@ float noise(vec2 p){
 }
 float fbm(vec2 p){
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.3); a *= 0.5; }
+  for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.3); a *= 0.5; }
   return v;
 }
 void main(){
@@ -46,18 +47,18 @@ void main(){
   );
   float n = fbm(p + 2.15 * w);
   float band = fbm(p * 1.35 - 1.7 * w + vec2(3.2, 1.4));
-  vec3 col = vec3(0.022, 0.018, 0.045);
-  vec3 purple = vec3(0.115, 0.035, 0.205);
-  vec3 blue = vec3(0.025, 0.075, 0.215);
-  vec3 red = vec3(0.235, 0.028, 0.070);
+  vec3 col = vec3(0.045, 0.030, 0.080);
+  vec3 purple = vec3(0.300, 0.110, 0.470);
+  vec3 blue = vec3(0.070, 0.190, 0.430);
+  vec3 red = vec3(0.460, 0.070, 0.170);
   col = mix(col, purple, smoothstep(0.18, 0.90, n));
   col = mix(col, blue, smoothstep(0.30, 0.95, band) * 0.70);
   col = mix(col, red, smoothstep(0.52, 0.96, w.x * 0.5 + 0.5) * 0.55);
   float center = smoothstep(1.15, 0.02, r);
-  col *= 0.62 + 0.38 * center;
+  col *= 0.70 + 0.45 * center;
   float vig = smoothstep(1.35, 0.18, r);
-  col *= 0.34 + 0.66 * vig;
-  col += (hash(gl_FragCoord.xy + vec2(uTime * 13.0, uTime * 7.0)) - 0.5) * 0.018;
+  col *= 0.46 + 0.58 * vig;
+  col += (hash(gl_FragCoord.xy + vec2(uTime * 13.0, uTime * 7.0)) - 0.5) * 0.012;
   col *= 1.0 - 0.03 * (0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159265));
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }`;
@@ -101,8 +102,9 @@ void main(){
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function resize() {
-    const nw = Math.max(1, Math.round(canvas.clientWidth));
-    const nh = Math.max(1, Math.round(canvas.clientHeight));
+    const scale = 0.62;
+    const nw = Math.max(1, Math.round(canvas.clientWidth * scale));
+    const nh = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (nw === w && nh === h) return;
     w = nw; h = nh;
     canvas.width = nw; canvas.height = nh;
@@ -132,10 +134,20 @@ void main(){
     if (document.hidden) stop();
     else if (!reduce) start();
   });
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    stop();
+    layer.classList.add('no-webgl');
+  }, false);
   window.addEventListener('resize', () => {
     cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(resize);
   });
+  } catch (err) {
+    console.warn('[bg] vortex disabled:', err);
+    canvas.style.display = 'none';
+    layer.classList.add('no-webgl');
+  }
 })();
 
 
