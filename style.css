@@ -24,84 +24,41 @@ body {
   min-height: 100vh;
 }
 
-/* ===== 背景层：Balatro 风红蓝紫涡旋（纯 CSS 就有旋涡与流动，WebGL 只做加强）===== */
+/* ===== 背景层：Canvas 2D 极坐标涡旋（Balatro 风；暗红酒红 + 靛蓝青蓝紫）===== */
 .bg-layer {
   position: fixed; inset: 0; z-index: 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 75% 60% at 24% 26%, rgba(126, 44, 168, .48), transparent 62%),
-    radial-gradient(ellipse 70% 58% at 78% 30%, rgba(34, 86, 178, .46), transparent 64%),
-    radial-gradient(ellipse 80% 62% at 62% 84%, rgba(160, 36, 78, .42), transparent 62%),
-    #07040f;
+    radial-gradient(ellipse 75% 60% at 28% 30%, rgba(96, 18, 30, .55), transparent 62%),
+    radial-gradient(ellipse 70% 58% at 76% 34%, rgba(28, 44, 118, .50), transparent 64%),
+    radial-gradient(ellipse 78% 62% at 58% 82%, rgba(14, 70, 74, .45), transparent 62%),
+    #0a050c;
 }
-/* 第 0 层：预渲染的旋涡纹理（不依赖 WebGL/JS，本身就有清晰涡旋） */
-.bg-photo {
-  position: absolute; inset: -9%; z-index: 1;
-  pointer-events: none;
-  background: url("bg-vortex.jpg") center center / cover no-repeat;
-  opacity: .9;
-  transform-origin: 52% 48%;
-  animation: bgDrift 36s ease-in-out infinite alternate;
-  will-change: transform;
-}
-@keyframes bgDrift {
-  0%   { transform: scale(1.05) rotate(-1.8deg) translate3d(-1.4%, -0.6%, 0); }
-  50%  { transform: scale(1.12) rotate(0.6deg) translate3d(0.6%, 1.0%, 0); }
-  100% { transform: scale(1.07) rotate(2.4deg) translate3d(1.6%, -0.8%, 0); }
-}
-/* 第 1 层：大色块缓慢公转，形成红蓝紫底色 */
-.bg-layer::before {
-  content: "";
-  position: absolute; inset: -45%; z-index: 1;
-  pointer-events: none; will-change: transform;
-  background:
-    radial-gradient(circle at 32% 38%, rgba(152, 42, 204, .62), transparent 52%),
-    radial-gradient(circle at 74% 32%, rgba(30, 90, 214, .56), transparent 55%),
-    radial-gradient(circle at 66% 80%, rgba(208, 46, 102, .52), transparent 55%),
-    radial-gradient(circle at 24% 78%, rgba(82, 30, 164, .52), transparent 58%);
-  filter: blur(55px) saturate(1.15);
-  animation: bgSpin 110s linear infinite;
-}
-/* 第 2 层：可见的旋转条纹，叠加在纹理上增强持续流动感 */
-.bg-swirl {
-  position: absolute; inset: -60%; z-index: 2;
-  pointer-events: none; will-change: transform;
-  background: repeating-conic-gradient(from 8deg at 50% 50%,
-    rgba(255, 255, 255, 0) 0deg 7deg,
-    rgba(198, 74, 255, .30) 7deg 15deg,
-    rgba(255, 255, 255, 0) 15deg 24deg,
-    rgba(54, 122, 255, .26) 24deg 33deg,
-    rgba(255, 255, 255, 0) 33deg 42deg,
-    rgba(255, 62, 122, .26) 42deg 51deg,
-    rgba(255, 255, 255, 0) 51deg 66deg);
-  filter: blur(30px) saturate(1.2);
-  opacity: .32;
-  mix-blend-mode: screen;
-  animation: bgSpinRev 48s linear infinite;
-}
-/* WebGL 细节层：有显卡时叠加更细的涡旋；没有也不影响观感 */
 #vortexCanvas {
-  position: absolute; inset: 0; z-index: 3;
+  position: absolute; inset: 0; z-index: 1;
   display: block;
   width: 100%; height: 100%;
-  opacity: .5;
-  mix-blend-mode: screen;
 }
-.bg-vignette {
-  position: absolute; inset: 0; z-index: 5;
+/* 静态颗粒：叠在涡旋上，增加质感 */
+.bg-grain {
+  position: absolute; inset: 0; z-index: 2;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 44%,
-    rgba(0, 0, 0, 0) 24%,
-    rgba(0, 0, 0, .26) 64%,
-    rgba(0, 0, 0, .66) 100%);
+  opacity: .17;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.62'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
 }
-/* 不支持 WebGL 时隐藏画布，CSS 旋涡照常显示 */
+/* 边缘压暗 */
+.bg-vignette {
+  position: absolute; inset: 0; z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%,
+    rgba(0, 0, 0, 0) 30%,
+    rgba(0, 0, 0, .18) 64%,
+    rgba(0, 0, 0, .5) 100%);
+}
+/* Canvas 不可用时隐藏画布，CSS 渐变继续兜底 */
 .bg-layer.no-webgl #vortexCanvas { display: none; }
-@keyframes bgSpin { to { transform: rotate(360deg); } }
-@keyframes bgSpinRev { to { transform: rotate(-360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .bg-layer::before, .bg-photo, .bg-swirl { animation: none; }
-}
 
 /* ===== 主容器 ===== */
 .main-container {

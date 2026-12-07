@@ -2,147 +2,139 @@
    🎨 LDK 编曲宇宙 - 主脚本
    ======================================== */
 
-// ===== 1. 背景：Balatro 风红蓝紫涡旋（WebGL 流场） =====
+// ===== 1. 背景：Canvas 2D 极坐标涡旋（Balatro 风，不依赖 WebGL） =====
 (function initVortexBackground() {
   const canvas = document.getElementById('vortexCanvas');
   const layer = document.querySelector('.bg-layer');
   if (!canvas || !layer) return;
   try {
-  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const gl = canvas.getContext('webgl', {
-    antialias: false, alpha: false, depth: false, stencil: false,
-    powerPreference: 'low-power', preserveDrawingBuffer: false
-  }) || canvas.getContext('experimental-webgl');
-  if (!gl) { layer.classList.add('no-webgl'); return; }
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const VS = 'attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }';
-  const FS = `precision mediump float;
-uniform vec2 uRes;
-uniform float uTime;
-float hash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-float noise(vec2 p){
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = hash(i), b = hash(i + vec2(1.0, 0.0));
-  float c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-float fbm(vec2 p){
-  float v = 0.0, a = 0.5;
-  for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.3); a *= 0.5; }
-  return v;
-}
-void main(){
-  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
-  float r = length(uv);
-  float ang = atan(uv.y, uv.x) + uTime * 0.05 + 1.15 / (r + 0.62);
-  vec2 p = vec2(cos(ang), sin(ang)) * (r * 2.35 + 0.1);
-  vec2 q = vec2(
-    fbm(p + uTime * 0.035),
-    fbm(p + vec2(4.7, 2.3) - uTime * 0.028)
-  );
-  vec2 w = vec2(
-    fbm(p + 2.4 * q + vec2(1.9, 7.1)),
-    fbm(p + 2.4 * q + vec2(8.3, 3.7) + uTime * 0.015)
-  );
-  float n = fbm(p + 2.15 * w);
-  float band = fbm(p * 1.35 - 1.7 * w + vec2(3.2, 1.4));
-  vec3 col = vec3(0.045, 0.030, 0.080);
-  vec3 purple = vec3(0.300, 0.110, 0.470);
-  vec3 blue = vec3(0.070, 0.190, 0.430);
-  vec3 red = vec3(0.460, 0.070, 0.170);
-  col = mix(col, purple, smoothstep(0.18, 0.90, n));
-  col = mix(col, blue, smoothstep(0.30, 0.95, band) * 0.70);
-  col = mix(col, red, smoothstep(0.52, 0.96, w.x * 0.5 + 0.5) * 0.55);
-  float center = smoothstep(1.15, 0.02, r);
-  col *= 0.70 + 0.45 * center;
-  float vig = smoothstep(1.35, 0.18, r);
-  col *= 0.46 + 0.58 * vig;
-  col += (hash(gl_FragCoord.xy + vec2(uTime * 13.0, uTime * 7.0)) - 0.5) * 0.012;
-  col *= 1.0 - 0.03 * (0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159265));
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
-}`;
+    // 256x256 白噪声查找表，双线性采样得到平滑值噪声（比逐像素 Math.sin 哈希快很多）
+    const N = 256, MASK = N - 1;
+    const LUT = new Float32Array(N * N);
+    for (let i = 0; i < LUT.length; i++) LUT[i] = Math.random();
 
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      console.warn('[bg] shader error', gl.getShaderInfoLog(s));
-      return null;
+    function noise(x, y) {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      const fx = x - xi, fy = y - yi;
+      const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      const x0 = xi & MASK, x1 = (xi + 1) & MASK;
+      const y0 = (yi & MASK) * N, y1 = ((yi + 1) & MASK) * N;
+      const a = LUT[y0 + x0], b = LUT[y0 + x1], c = LUT[y1 + x0], d = LUT[y1 + x1];
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
     }
-    return s;
-  }
-  const vs = compile(gl.VERTEX_SHADER, VS);
-  const fs = compile(gl.FRAGMENT_SHADER, FS);
-  if (!vs || !fs) { layer.classList.add('no-webgl'); return; }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    console.warn('[bg] program error', gl.getProgramInfoLog(prog));
-    layer.classList.add('no-webgl');
-    return;
-  }
-  gl.useProgram(prog);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const aPos = gl.getAttribLocation(prog, 'aPos');
-  gl.enableVertexAttribArray(aPos);
-  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-  const uRes = gl.getUniformLocation(prog, 'uRes');
-  const uTime = gl.getUniformLocation(prog, 'uTime');
+    function fbm(x, y, oct) {
+      let s = 0, amp = 0.5, f = 1, norm = 0;
+      for (let i = 0; i < oct; i++) {
+        s += amp * noise(x * f, y * f);
+        norm += amp; f *= 2.01; amp *= 0.5;
+      }
+      return s / norm;
+    }
+    const ss = (a, b, x) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const mixc = (out, col, t) => {
+      out[0] += (col[0] - out[0]) * t;
+      out[1] += (col[1] - out[1]) * t;
+      out[2] += (col[2] - out[2]) * t;
+    };
 
-  let raf = 0, resizeRaf = 0, last = 0, w = 0, h = 0, t = reduce ? 14 : 0;
+    // 暗红 / 酒红打底 + 靛蓝、青蓝、紫带（无粉调）
+    const BASE = [9, 5, 8];
+    const WINE = [92, 17, 27];
+    const RED = [130, 28, 36];
+    const INDIGO = [34, 38, 108];
+    const BLUE = [22, 58, 124];
+    const TEAL = [16, 92, 92];
+    const VIOLET = [60, 32, 106];
 
-  function render() {
-    gl.uniform1f(uTime, t);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-  function resize() {
-    const scale = 0.62;
-    const nw = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const nh = Math.max(1, Math.round(canvas.clientHeight * scale));
-    if (nw === w && nh === h) return;
-    w = nw; h = nh;
-    canvas.width = nw; canvas.height = nh;
-    gl.viewport(0, 0, nw, nh);
-    gl.uniform2f(uRes, nw, nh);
-    render();
-  }
-  function frame(now) {
-    raf = requestAnimationFrame(frame);
-    if (!last) last = now;
-    t += Math.min(0.05, (now - last) / 1000) * 0.22;
-    last = now;
-    render();
-  }
-  function start() {
-    if (raf) return;
-    last = 0;
-    raf = requestAnimationFrame(frame);
-  }
-  function stop() {
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
-  }
+    let W = 1, H = 1, img = null, data = null;
+    let raf = 0, lastDraw = 0, resizeRaf = 0;
 
-  resize();
-  if (!reduce) start();
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stop();
-    else if (!reduce) start();
-  });
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    stop();
-    layer.classList.add('no-webgl');
-  }, false);
-  window.addEventListener('resize', () => {
-    cancelAnimationFrame(resizeRaf);
-    resizeRaf = requestAnimationFrame(resize);
-  });
+    function rebuild() {
+      const cw = canvas.clientWidth || window.innerWidth;
+      const ch = canvas.clientHeight || window.innerHeight;
+      const bw = Math.max(320, Math.min(560, Math.round(cw * 0.34)));
+      const bh = Math.max(180, Math.round(bw * ch / Math.max(1, cw)));
+      if (bw === W && bh === H) return;
+      W = bw; H = bh;
+      canvas.width = W; canvas.height = H;
+      img = ctx.createImageData(W, H);
+      data = img.data;
+      render(performance.now());
+    }
+
+    function render(now) {
+      const t = now * 0.001;
+      const rot = t * 0.13; // 约 48s 一圈，缓慢但能明显看出在转
+      const aspect = W / H;
+      const col = [0, 0, 0];
+      let p = 0;
+      for (let y = 0; y < H; y++) {
+        const ny = ((y + 0.5) / H) * 2 - 1;
+        for (let x = 0; x < W; x++) {
+          const nx = (((x + 0.5) / W) * 2 - 1) * aspect;
+          const rr = Math.sqrt(nx * nx + ny * ny) * 0.55;
+          // 极坐标 + 半径扭转 → 由中心向外拧成螺旋
+          const ang = Math.atan2(ny, nx) + rot + 1.25 / (rr + 0.34);
+          const px = Math.cos(ang) * (rr * 2.2 + 0.2);
+          const py = Math.sin(ang) * (rr * 2.2 + 0.2);
+          // 两级域扭曲，让色带缓慢翻滚
+          const qx = fbm(px + 3.1 + t * 0.02, py - 1.7, 2);
+          const qy = fbm(px - 2.3, py + 4.6 - t * 0.017, 2);
+          const n = fbm(px + 1.8 * qx, py + 1.8 * qy, 3);
+          const band = fbm(px * 1.3 - 1.5 * qx, py * 1.3 + 1.2 * qy, 2);
+          const fil = 0.5 + 0.5 * Math.sin(ang * 3.2 + n * 2.6);
+
+          col[0] = BASE[0]; col[1] = BASE[1]; col[2] = BASE[2];
+          mixc(col, WINE, ss(0.24, 0.70, n));
+          mixc(col, VIOLET, ss(0.30, 0.78, n * 0.6 + band * 0.4) * 0.7);
+          mixc(col, INDIGO, ss(0.34, 0.84, band) * 0.85);
+          mixc(col, BLUE, ss(0.42, 0.88, fil * 0.6 + band * 0.4) * 0.6);
+          mixc(col, TEAL, ss(0.55, 0.92, qy * 0.6 + fil * 0.4) * 0.55);
+          mixc(col, RED, ss(0.60, 0.94, n * band * 1.7) * 0.55);
+
+          const light = 0.72 + 0.5 * (1 - ss(0, 1.0, rr));
+          const vig = 1 - ss(0.60, 1.30, rr) * 0.62;
+          data[p++] = Math.max(0, Math.min(255, col[0] * light * vig));
+          data[p++] = Math.max(0, Math.min(255, col[1] * light * vig));
+          data[p++] = Math.max(0, Math.min(255, col[2] * light * vig));
+          data[p++] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function frame(now) {
+      raf = requestAnimationFrame(frame);
+      if (now - lastDraw < 33) return; // ~30fps，背景不需要满帧
+      lastDraw = now;
+      render(now);
+    }
+    function start() {
+      if (raf) return;
+      lastDraw = 0;
+      raf = requestAnimationFrame(frame);
+    }
+    function stop() {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    }
+
+    rebuild();
+    if (!reduce) start();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stop();
+      else if (!reduce) start();
+    });
+    window.addEventListener('resize', () => {
+      cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(rebuild);
+    });
   } catch (err) {
     console.warn('[bg] vortex disabled:', err);
     canvas.style.display = 'none';
