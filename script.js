@@ -498,6 +498,150 @@ function hydrateTapeBoxAudio() {
   return tapeAudioHydrating;
 }
 
+// ===== 音频诊断：把真实链路的证据显示在页面上，便于用户直接复制反馈 =====
+const audioDiagLines = [];
+function pushAudioDiag(line) {
+  const panel = document.getElementById('audioDiag');
+  const pre = document.getElementById('audioDiagText');
+  if (!panel || !pre) return;
+  const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  audioDiagLines.push('[' + stamp + '] ' + line);
+  while (audioDiagLines.length > 40) audioDiagLines.shift();
+  pre.textContent = audioDiagLines.join('\n');
+  panel.hidden = false;
+}
+
+// Godot 侧失败时把状态/错误回传给网页
+window.__ldkGodotAudioReport = function (payload) {
+  try {
+    const d = typeof payload === 'string' ? JSON.parse(payload) : payload;
+    pushAudioDiag('[Godot] 状态=' + (d.status || '?') + ' · 错误=' + (d.error || '?') + ' · 地址=' + String(d.url || '').slice(0, 120));
+  } catch (e) {
+    pushAudioDiag('[Godot] 报告解析失败: ' + e.message);
+  }
+};
+
+// 如果 iframe 里放 blob 音频不稳定，就由父页面持有一个 <audio>，Godot 只发播放指令
+const hostTapeAudio = new Audio();
+hostTapeAudio.preload = 'auto';
+hostTapeAudio.volume = 0.55;
+window.__ldkHostTapeAudio = hostTapeAudio;
+
+// 首次用户手势时用极短静音解锁父页面媒体播放，避免真实浏览器把 play() 判为自动播放
+let hostAudioUnlocked = false;
+window.__ldkUnlockAudio = function () {
+  if (hostAudioUnlocked) return;
+  hostAudioUnlocked = true;
+  try {
+    const a = hostTapeAudio;
+    if (a.src) return;
+    a.muted = true;
+    a.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
+    a.play().then(function () {
+      a.pause();
+      try { a.currentTime = 0; } catch (e) {}
+      a.removeAttribute('src');
+      a.muted = false;
+    }).catch(function () { a.muted = false; });
+  } catch (e) {}
+};
+document.addEventListener('pointerdown', function () { window.__ldkUnlockAudio(); }, true);
+
+async function resolveTapeAudio(id) {
+  const isCustom = String(id || '').startsWith('custom-');
+  let blob = null;
+  if (isCustom) { try { blob = await loadAudioBlob(id); } catch (e) {} }
+  let url = tapeAudioUrls.get(id) || '';
+  if (!url && blob) {
+    url = URL.createObjectURL(blob);
+    tapeAudioUrls.set(id, url);
+  }
+  return { url, blob, isCustom };
+}
+
+// 参数：id、Godot 写入盒子时的地址、Godot 的 ok/err 回调
+window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
+  const ok = typeof okCb === 'function' ? okCb : function () {};
+  const fail = typeof errCb === 'function' ? errCb : function () {};
+  const failWith = tag => {
+    pushAudioDiag('[播放失败] ' + tag + ' · 地址=' + String(boxUrl || '').slice(0, 120));
+    fail((boxUrl || '') + ' | ' + tag);
+  };
+  (async () => {
+    const r = await resolveTapeAudio(id);
+    const use = r.url || boxUrl || '';
+    const track = musicLibrary.find(t => t.id === id);
+    pushAudioDiag('[磁带] ' + (track ? track.title : id) + ' · IDB=' + (r.isCustom ? (r.blob ? r.blob.size + 'B' : '无') : '内置/外链') + ' · 盒内地址=' + String(boxUrl || '空').slice(0, 100));
+    if (!use) { failWith('NO_SRC 无音频地址'); return; }
+    try {
+      const resp = await fetch(use, { cache: 'no-store' });
+      if (!resp.ok) {
+        pushAudioDiag('[自检] fetch HTTP ' + resp.status);
+        failWith('FETCH_' + resp.status + ' 地址失效');
+        return;
+      }
+      const buf = await resp.arrayBuffer();
+      pushAudioDiag('[自检] fetch 200 · ' + (resp.headers.get('content-type') || '未知类型') + ' · ' + buf.byteLength + 'B · 实际地址=' + String(use).slice(0, 100));
+    } catch (e) {
+      pushAudioDiag('[自检] fetch 失败 ' + e.name);
+      failWith('FETCH_FAIL 地址失效');
+      return;
+    }
+    const a = hostTapeAudio;
+    a.muted = false;
+    a.onerror = () => failWith('MEDIA_' + (a.error ? a.error.code : '?'));
+    a.src = use;
+    try { a.currentTime = 0; } catch (e) {}
+    a.play().then(() => ok(boxUrl || use)).catch(e => failWith(e.name || 'PLAY'));
+  })().catch(e => failWith('HOST_' + ((e && e.name) || 'ERR')));
+};
+window.__ldkHostTapePause = function () { try { hostTapeAudio.pause(); } catch (e) {} };
+window.__ldkHostTapeResume = function () {
+  if (hostTapeAudio.paused) hostTapeAudio.play().catch(function () {});
+};
+window.__ldkHostTapeStop = function () {
+  try { hostTapeAudio.pause(); hostTapeAudio.currentTime = 0; } catch (e) {}
+};
+window.__ldkHostTapeSeek = function (d) {
+  try {
+    const a = hostTapeAudio;
+    const canSeek = a.seekable && a.seekable.length > 0 && a.seekable.end(0) > 0.5;
+    if (!canSeek) return 'noseek';
+    const dur = isFinite(a.duration) ? a.duration : a.currentTime + d;
+    a.currentTime = Math.max(0, Math.min(dur, a.currentTime + d));
+    return 'ok';
+  } catch (e) { return 'err'; }
+};
+window.__ldkHostTapeFF = function () {
+  try {
+    hostTapeAudio.playbackRate = 4;
+    if (hostTapeAudio.paused) hostTapeAudio.play().catch(function () {});
+    clearTimeout(window.__ldkHostFFT);
+    window.__ldkHostFFT = setTimeout(function () {
+      try { hostTapeAudio.playbackRate = 1; } catch (e) {}
+    }, 1500);
+  } catch (e) {}
+};
+
+document.addEventListener('DOMContentLoaded', function () {
+  const copy = document.getElementById('audioDiagCopy');
+  if (copy) copy.addEventListener('click', function () {
+    const txt = (document.getElementById('audioDiagText') || {}).textContent || '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () {
+        copy.textContent = '已复制';
+        setTimeout(function () { copy.textContent = '复制'; }, 1200);
+      }).catch(function () {});
+    }
+  });
+  const close = document.getElementById('audioDiagClose');
+  if (close) close.addEventListener('click', function () {
+    const panel = document.getElementById('audioDiag');
+    if (panel) panel.hidden = true;
+    audioDiagLines.length = 0;
+  });
+});
+
 // 轻提示
 function toast(msg) {
   let el = document.getElementById('ldkToast');
@@ -1291,6 +1435,7 @@ window.__publishStudioTrack = async function (track, file) {
 function addToTapeBox(track, opts) {
   const list = readTapeBox();
   let added = false;
+  let addedAudio = '';
   if (!list.some(t => t.id === track.id)) {
     if (list.length >= TAPE_BOX_MAX) {
       toast('磁带盒已满（最多 12 盘）');
@@ -1303,6 +1448,7 @@ function addToTapeBox(track, opts) {
     if (track.hasAudio) {
       if (!String(boxAudio).startsWith('blob:')) boxAudio = tapeAudioUrls.get(track.id) || '';
     }
+    addedAudio = boxAudio;
     list.push({
       id: track.id,
       title: track.title || 'UNTITLED',
@@ -1333,6 +1479,20 @@ function addToTapeBox(track, opts) {
     render();
     // 音频还没恢复到 map 里时，异步补一次（写入后会再通知 Godot 重读）
     hydrateTapeBoxAudio();
+    if (track.hasAudio) {
+      (async () => {
+        let size = 0;
+        try { const b = await loadAudioBlob(track.id); size = b ? b.size : 0; } catch (e) {}
+        let fetchInfo = '未生成地址';
+        if (addedAudio) {
+          try {
+            const r = await fetch(addedAudio);
+            fetchInfo = 'fetch ' + r.status + (r.ok ? '' : ' 失败');
+          } catch (e) { fetchInfo = 'fetch 失败:' + e.name; }
+        }
+        pushAudioDiag('[入盒] ' + track.title + ' · id=' + track.id + ' · IDB=' + (size ? size + 'B' : '无') + ' · 写入地址=' + String(addedAudio || '空').slice(0, 100) + ' · ' + fetchInfo);
+      })();
+    }
   }
   if (!opts || !opts.deferSwitch) gotoCassetteBox();
   return true;
@@ -1363,8 +1523,24 @@ function gotoCassetteBox() {
   };
   // Godot 场景真正就绪后再撤掉站点加载遮罩（避免露出引擎自带的黑底启动页）
   window.addEventListener('message', e => {
-    if (e.data && e.data.type === 'ldk-tape-ready') hide();
+    if (e.data && e.data.type === 'ldk-tape-ready') {
+      pushAudioDiag('[引擎] Godot 已就绪');
+      hide();
+    }
   });
+  frame.addEventListener('error', () => {
+    pushAudioDiag('[引擎] iframe 加载失败');
+    const tip = boot.querySelector('.gb-tip');
+    if (tip) tip.textContent = '引擎加载失败：请刷新页面或检查网络';
+  });
+  // 兜底：迟迟没有就绪消息时把线索写进诊断面板
+  setTimeout(() => {
+    if (!done) {
+      pushAudioDiag('[引擎] 45s 内未收到 Godot 就绪消息（可能加载失败或网络过慢）');
+      const tip = boot.querySelector('.gb-tip');
+      if (tip && tip.textContent.indexOf('引擎加载失败') < 0) tip.textContent = '引擎加载较慢，仍在尝试…';
+    }
+  }, 45000);
   // 兼容旧缓存场景：没有就绪消息时给一个较长的兜底
   setTimeout(hide, 20000);
 })();

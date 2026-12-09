@@ -1778,6 +1778,36 @@ body {
   background: transparent;
   position: relative;
 }
+/* 音频链路诊断面板：用户可直接复制反馈 */
+#tapeView { position: relative; }
+.audio-diag {
+  position: absolute; right: 22px; top: 128px; z-index: 60;
+  width: min(440px, calc(100% - 44px));
+  background: rgba(6, 10, 14, .94);
+  border: 1px solid rgba(0, 255, 213, .45);
+  border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
+  padding: 10px 12px;
+  color: #9fe8d8;
+  font-family: ui-monospace, Consolas, 'Courier New', monospace;
+  font-size: 11px; line-height: 1.5;
+}
+.audio-diag .ad-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 6px;
+  color: #00ffd5; font-weight: 700; letter-spacing: .08em;
+}
+.audio-diag .ad-actions { display: flex; gap: 6px; }
+.audio-diag .ad-actions button {
+  font: inherit; font-size: 11px; padding: 2px 8px;
+  color: #9fe8d8; background: rgba(0, 255, 213, .08);
+  border: 1px solid rgba(0, 255, 213, .35); border-radius: 5px; cursor: pointer;
+}
+.audio-diag .ad-actions button:hover { background: rgba(0, 255, 213, .18); }
+.audio-diag pre {
+  margin: 0; max-height: 190px; overflow: auto;
+  white-space: pre-wrap; word-break: break-all; user-select: text;
+}
 /* 首次启动 Godot 的像素风加载提示：透明底 + 站点紫调，不露黑底 */
 .godot-boot {
   position: absolute; top: 14px; left: 50%; transform: translateX(-50%);

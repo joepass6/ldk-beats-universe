@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>🎵 LDK 编曲宇宙 - 探索无限曲风</title>
-<link rel="stylesheet" href="style.css?v=20261209d">
+<link rel="stylesheet" href="style.css?v=20261210b">
 <link rel="stylesheet" href="cassetteStudio.css">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Press+Start+2P&family=Noto+Sans+SC:wght@300;400;700&display=swap" rel="stylesheet">
 </head>
@@ -124,12 +124,22 @@
   <div class="view-panel active" id="tapeView">
     <!-- Godot 导出的磁带盒 Web 版 -->
     <div class="godot-frame-wrap">
-      <iframe id="cassetteGame" src="cassette/index.html?v=20261204a" title="Cassette Select" allow="autoplay; fullscreen; gamepad" loading="lazy"></iframe>
+      <iframe id="cassetteGame" src="cassette/index.html?v=20261210b" title="Cassette Select" allow="autoplay; fullscreen; gamepad" loading="lazy"></iframe>
       <div class="godot-boot" id="godotBoot">
         <div class="gb-title">LOADING CASSETTE</div>
         <div class="gb-bar"><i></i></div>
         <div class="gb-tip">BOOTING GODOT · 首次启动请稍候</div>
       </div>
+    </div>
+    <div class="audio-diag" id="audioDiag" hidden>
+      <div class="ad-head">
+        <span>音频诊断</span>
+        <span class="ad-actions">
+          <button type="button" id="audioDiagCopy">复制</button>
+          <button type="button" id="audioDiagClose">收起</button>
+        </span>
+      </div>
+      <pre id="audioDiagText"></pre>
     </div>
     <div class="pixel-frame-wrap" aria-hidden="true">
       <canvas id="pixelFrame" width="320" height="180"></canvas>
@@ -519,9 +529,9 @@
 
 <script src="genreTree.js"></script>
 <script src="genreSamples.js"></script>
-<script src="script.js?v=20261209d"></script>
+<script src="script.js?v=20261210b"></script>
 <script src="pixelFrame.js"></script>
-<script src="cassetteStudio.js?v=20261209d"></script>
+<script src="cassetteStudio.js?v=20261210b"></script>
 </body>
 </html>
 

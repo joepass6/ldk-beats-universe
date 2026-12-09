@@ -34,6 +34,7 @@ var _audio_cache := {}          # 音频 URL → AudioStream
 var _web_audio := false         # Web 上直接用站点 <audio> 播同一份音频（不受跨域限制）
 var _web_origin := ""
 var _web_url := ""
+var _audio_unlocked := false
 var _web_ok_cb: JavaScriptObject = null
 var _web_err_cb: JavaScriptObject = null
 var _autotest := false
@@ -395,6 +396,10 @@ func _input(event: InputEvent) -> void:
 				get_tree().quit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			# 首次点击时顺带解锁父页面音频（部分浏览器要求用户手势后才允许播放）
+			if _web_audio and not _audio_unlocked:
+				_audio_unlocked = true
+				JavaScriptBridge.eval("try { window.parent.__ldkUnlockAudio && window.parent.__ldkUnlockAudio(); } catch (e) {}")
 			_on_press(event.position)
 		else:
 			_on_release(event.position)
@@ -684,13 +689,14 @@ func _insert_to_deck(t: Node2D) -> void:
 	_ui.insert_anim()
 	# 按这盘磁带对应的编曲选择试听曲（从开头播）
 	if _web_audio:
-		# Web：直接播站点上的同一份音频文件，绝不静默换曲
+		# Web：优先交给父页面播放（父页面能拿到 IndexedDB 最新音频与同源 blob URL）
 		var u := _audio_url(t)
 		if u == "":
 			_ui.status = "无音频"
 			_ui.queue_redraw()
+			_report_audio("无音频", "", "NO_SRC")
 		else:
-			_play_web(u)
+			_play_web(u, _tape_id(t))
 	elif _music != null:
 		var tr := _stream_for(t)
 		if tr != null:
@@ -733,16 +739,22 @@ window.__ldkTapePlay = function (u, ok, err) {
     a.oncanplay = function () { ok(u); };
   }
 };
-window.__ldkTapePause = function () { var a = window.__ldkTapeAudio; if (a) a.pause(); };
+window.__ldkTapePause = function () {
+  if (window.parent && window.parent !== window && window.parent.__ldkHostTapePause) { window.parent.__ldkHostTapePause(); return; }
+  var a = window.__ldkTapeAudio; if (a) a.pause();
+};
 window.__ldkTapeResume = function () {
+  if (window.parent && window.parent !== window && window.parent.__ldkHostTapeResume) { window.parent.__ldkHostTapeResume(); return; }
   var a = window.__ldkTapeAudio;
   if (a && a.paused) { a.play().catch(function () {}); }
 };
 window.__ldkTapeStop = function () {
+  if (window.parent && window.parent !== window && window.parent.__ldkHostTapeStop) { window.parent.__ldkHostTapeStop(); return; }
   var a = window.__ldkTapeAudio;
   if (a) { a.pause(); try { a.currentTime = 0; } catch (e) {} }
 };
 window.__ldkTapeSeek = function (d) {
+  if (window.parent && window.parent !== window && window.parent.__ldkHostTapeSeek) { return window.parent.__ldkHostTapeSeek(d) || 'err'; }
   var a = window.__ldkTapeAudio;
   if (!a) return 'none';
   try {
@@ -754,6 +766,7 @@ window.__ldkTapeSeek = function (d) {
   } catch (e) { return 'err'; }
 };
 window.__ldkTapeFF = function () {
+  if (window.parent && window.parent !== window && window.parent.__ldkHostTapeFF) { window.parent.__ldkHostTapeFF(); return; }
   var a = window.__ldkTapeAudio;
   if (!a) return;
   try {
@@ -781,11 +794,31 @@ func _audio_url(t: Node2D) -> String:
 		_web_origin = String(JavaScriptBridge.eval("location.origin"))
 	return _web_origin + u
 
-func _play_web(url: String) -> void:
+func _tape_id(t: Node2D) -> String:
+	var d = _box_data.get(t.name, {})
+	return String(d.get("id", "")) if d is Dictionary else ""
+
+func _report_audio(status: String, url: String = "", err: String = "") -> void:
+	JavaScriptBridge.eval("window.parent.__ldkGodotAudioReport && window.parent.__ldkGodotAudioReport(%s)" % JSON.stringify(JSON.stringify({
+		"status": status, "url": url, "error": err
+	})))
+
+func _play_web(url: String, tape_id: String = "") -> void:
 	_web_url = url
 	_ui.status = "装入中"
 	_ui.queue_redraw()
-	JavaScriptBridge.eval("window.__ldkTapePlay(%s, window.__ldkTapeOk, window.__ldkTapeErr)" % JSON.stringify(url))
+	# 优先让父页面播放：父页面能直接拿到 IndexedDB 里的最新音频和同源 blob URL，
+	# iframe 内只做遥控；父页面没有桥时退回 iframe 内播放。
+	JavaScriptBridge.eval("""
+(function () {
+  var p = window.parent;
+  if (p && p !== window && typeof p.__ldkHostTapePlay === 'function') {
+    p.__ldkHostTapePlay(%s, %s, window.__ldkTapeOk, window.__ldkTapeErr);
+  } else {
+    window.__ldkTapePlay(%s, window.__ldkTapeOk, window.__ldkTapeErr);
+  }
+})()
+""" % [JSON.stringify(tape_id), JSON.stringify(url), JSON.stringify(url)])
 
 func _web_audio_ok(args: Array) -> void:
 	var u := String(args[0]) if args.size() > 0 else ""
@@ -793,6 +826,7 @@ func _web_audio_ok(args: Array) -> void:
 		return
 	_ui.status = "就绪"
 	_ui.queue_redraw()
+	_report_audio("就绪", u)
 	JavaScriptBridge.eval("document.title = 'AUDIOOK ' + %s" % JSON.stringify(u))
 	if _autotest:
 		JavaScriptBridge.eval("localStorage.setItem('ldk_audiotest', %s)" % JSON.stringify("OK " + u))
@@ -801,9 +835,22 @@ func _web_audio_err(args: Array) -> void:
 	var s := String(args[0]) if args.size() > 0 else "?"
 	if not s.begins_with(_web_url):
 		return
-	_ui.status = "音频失败"
+	# 把失败原因归类到状态栏，方便直接看出是哪一环断了
+	var reason := "音频失败"
+	if s.find("NO_SRC") >= 0:
+		reason = "无音频"
+	elif s.find("MEDIA_3") >= 0 or s.find("MEDIA_4") >= 0 or s.find("NotSupportedError") >= 0:
+		reason = "解码失败"
+	elif s.find("MEDIA_2") >= 0 or s.find("FETCH") >= 0:
+		reason = "地址失效"
+	elif s.find("NotAllowedError") >= 0:
+		reason = "播放被拦截"
+	elif s.find("ENGINE") >= 0:
+		reason = "引擎加载失败"
+	_ui.status = reason
 	_ui.queue_redraw()
 	print("[tape] audio failed: ", s)
+	_report_audio(reason, _web_url, s)
 	JavaScriptBridge.eval("console.error('[tape] audio failed: ' + %s)" % JSON.stringify(s))
 	JavaScriptBridge.eval("document.title = 'AUDIOFAIL ' + %s" % JSON.stringify(s))
 	if _autotest:
