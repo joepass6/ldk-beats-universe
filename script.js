@@ -394,6 +394,41 @@ async function deleteAudioBlob(id) {
   db.close();
 }
 
+// 写入前先看浏览器给本站的配额，避免大文件写到一半才失败
+const AUDIO_FREE_MARGIN = 8 * 1024 * 1024;
+async function checkAudioStorage(file) {
+  try {
+    if (!navigator.storage || !navigator.storage.estimate) return { ok: true };
+    const est = await navigator.storage.estimate();
+    const quota = Number(est.quota) || 0;
+    const usage = Number(est.usage) || 0;
+    if (quota > 0 && file.size > quota - usage - AUDIO_FREE_MARGIN) {
+      return { ok: false, reason: '本地存储空间不足，需要约 ' + Math.ceil(file.size / 1048576) + ' MB' };
+    }
+  } catch (e) {}
+  return { ok: true };
+}
+
+// 用 <audio> 实际解码一次元数据，确认浏览器能播放这个文件
+function probeAudioFile(file) {
+  return new Promise(resolve => {
+    const a = document.createElement('audio');
+    const url = URL.createObjectURL(file);
+    let done = false;
+    const finish = ok => {
+      if (done) return;
+      done = true;
+      URL.revokeObjectURL(url);
+      resolve(ok);
+    };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => finish(true);
+    a.onerror = () => finish(false);
+    a.src = url;
+    setTimeout(() => finish(false), 8000);
+  });
+}
+
 // 取可播放地址：站内音频直接用，工坊上传的从 IndexedDB 还原
 async function ensureAudioUrl(track) {
   if (!track) return '';
@@ -962,15 +997,27 @@ dropZone.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
 // 部分系统/浏览器对 mp3、flac 等给出的 MIME 为空或是 octet-stream，用扩展名兜底
 const AUDIO_EXT_RE = /\.(mp3|wav|ogg|oga|flac|m4a|aac|aiff?|opus|weba|webm)$/i;
+// 音乐平台下载的加密格式，浏览器无法解码，提前给出明确提示
+const ENCRYPTED_AUDIO_RE = /\.(ncm|mgg|mflac|qmc[0-9]?|kgm|kgma|tm[0-9]|kwm|xm)$/i;
+function isEncryptedAudioFile(file) {
+  return !!file && ENCRYPTED_AUDIO_RE.test(String(file.name || ''));
+}
 function isAudioFile(file) {
   if (!file) return false;
   const type = String(file.type || '').toLowerCase();
   return type.startsWith('audio/') || AUDIO_EXT_RE.test(String(file.name || ''));
 }
+function audioRejectMessage(file) {
+  if (isEncryptedAudioFile(file)) {
+    return '这是音乐平台的加密格式（NCM / MGG / QMC 等），浏览器无法直接播放。\n请先转换成 MP3 / WAV / FLAC 再上传。';
+  }
+  return '请选择音频文件（MP3 / WAV / OGG / FLAC / M4A 等）！';
+}
 
 function handleFile(file) {
-  if (!isAudioFile(file)) {
-    alert('请选择音频文件（MP3 / WAV / OGG / FLAC 等）！'); return;
+  if (!file) { alert('请选择音频文件！'); return; }
+  if (!isAudioFile(file) || isEncryptedAudioFile(file)) {
+    alert(audioRejectMessage(file)); return;
   }
   selectedFile = file;
   document.getElementById('filePreview').classList.add('active');
@@ -988,6 +1035,7 @@ document.querySelectorAll('.color-opt').forEach(btn => {
 
 document.getElementById('uploadForm').addEventListener('submit', async e => {
   e.preventDefault();
+  const form = e.currentTarget;
   if (!selectedFile) { alert('请选择音频文件！'); return; }
 
   const track = {
@@ -1007,18 +1055,31 @@ document.getElementById('uploadForm').addEventListener('submit', async e => {
     createdAt: Date.now()
   };
 
+  // 大文件写入 IndexedDB 需要几秒，按钮上给出明确进度，避免看起来“点了没反应”
+  const submitBtn = form.querySelector('.btn-submit');
+  const oldLabel = submitBtn ? submitBtn.textContent : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ 正在保存 ' + (selectedFile.size / 1048576).toFixed(1) + ' MB…';
+  }
+  let ok = false;
+  try {
+    // 走统一上架逻辑：音频写入 IndexedDB，刷新后仍可播放
+    ok = await window.__publishStudioTrack(track, selectedFile);
+  } finally {
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = oldLabel; }
+  }
+  if (!ok) return;
+
   closeModal('uploadModal');
 
   // 重置表单
-  document.getElementById('uploadForm').reset();
+  form.reset();
   document.getElementById('filePreview').classList.remove('active');
   document.getElementById('filePreview').innerHTML = '';
+  selectedFile = null;
   selectedColor = 'aurora';
   document.querySelectorAll('.color-opt').forEach(b => b.classList.toggle('active', b.dataset.color === 'aurora'));
-
-  // 走统一上架逻辑：音频写入 IndexedDB，刷新后仍可播放
-  await window.__publishStudioTrack(track, selectedFile);
-  selectedFile = null;
 
   // 自动打开详情
   openDetail(track);
@@ -1113,16 +1174,34 @@ function tapePresetFor(id) {
 // 工坊「上架」：把当前这盘磁带写进编曲库（元数据进 localStorage，音频进 IndexedDB）
 window.__publishStudioTrack = async function (track, file) {
   let savedAudio = false;
+  let saveError = '';
   if (file) {
+    if (!isAudioFile(file) || isEncryptedAudioFile(file)) {
+      alert(audioRejectMessage(file));
+      return false;
+    }
+    // 真正解码一次，格式不对时给出明确失败提示，而不是悄悄上架
+    const playable = await probeAudioFile(file);
+    if (!playable) {
+      alert('这个文件浏览器无法解码（可能编码不受支持或文件损坏）。\n请转换成 MP3 / WAV / FLAC / M4A 后重试。');
+      return false;
+    }
     // 先建立本次会话可用的 blob URL，再尝试持久化
     track.audioUrl = URL.createObjectURL(file);
-    try {
-      await saveAudioBlob(track.id, file);
-      savedAudio = true;
-      track.hasAudio = true;
-    } catch (e) {
+    const quota = await checkAudioStorage(file);
+    if (!quota.ok) {
       track.hasAudio = false;
-      console.warn('音频持久化失败', e);
+      saveError = quota.reason;
+    } else {
+      try {
+        await saveAudioBlob(track.id, file);
+        savedAudio = true;
+        track.hasAudio = true;
+      } catch (e) {
+        track.hasAudio = false;
+        saveError = e && e.name === 'QuotaExceededError' ? '本地存储空间不足' : '浏览器拒绝写入本地存储';
+        console.warn('音频持久化失败', e);
+      }
     }
   }
   musicLibrary.unshift(track);
@@ -1138,9 +1217,11 @@ window.__publishStudioTrack = async function (track, file) {
   if (tab) tab.click();
   render();
 
-  toast(file && !savedAudio
-    ? '已上架，但音频写入本地失败，刷新后会失效'
-    : '已上架：' + track.title);
+  if (file && !savedAudio) {
+    toast('已上架，但音频保存失败：' + (saveError || '未知原因') + '，刷新后需重新上传');
+  } else {
+    toast('已上架：' + track.title);
+  }
   return true;
 };
 

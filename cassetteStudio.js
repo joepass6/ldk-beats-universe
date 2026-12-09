@@ -653,10 +653,13 @@
 
     studioAudio = null;
     if (audioIn) audioIn.value = '';
-    if (publishBtn) publishBtn.textContent = '📤 上架到编曲库';
 
     if (typeof window.__publishStudioTrack === 'function') {
-      await window.__publishStudioTrack(track, file);
+      try {
+        await window.__publishStudioTrack(track, file);
+      } finally {
+        if (publishBtn) publishBtn.textContent = '📤 上架到编曲库';
+      }
     }
   }
 
@@ -668,21 +671,23 @@
         audioIn.click();
         return;
       }
-      publishBtn.textContent = '📤 正在上架…';
+      publishBtn.textContent = '⏳ 正在保存 ' + (studioAudio.size / 1048576).toFixed(1) + ' MB…';
       publishStudioTape();
     });
     audioIn.addEventListener('change', e => {
       const f = e.target.files[0] || null;
-      if (f && typeof isAudioFile === 'function' && !isAudioFile(f)) {
+      const encrypted = f && typeof isEncryptedAudioFile === 'function' && isEncryptedAudioFile(f);
+      const supported = !f || typeof isAudioFile !== 'function' || isAudioFile(f);
+      if (f && (encrypted || !supported)) {
         studioAudio = null;
         audioIn.value = '';
         publishBtn.textContent = '📤 上架到编曲库';
-        alert('请选择音频文件（MP3 / WAV / OGG / FLAC 等）！');
+        alert(typeof audioRejectMessage === 'function' ? audioRejectMessage(f) : '请选择音频文件（MP3 / WAV / OGG / FLAC 等）！');
         return;
       }
       studioAudio = f;
       if (!studioAudio) { publishBtn.textContent = '📤 上架到编曲库'; return; }
-      publishBtn.textContent = '📤 正在上架…';
+      publishBtn.textContent = '⏳ 正在保存 ' + (studioAudio.size / 1048576).toFixed(1) + ' MB…';
       publishStudioTape();
     });
   }
