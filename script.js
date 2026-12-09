@@ -444,6 +444,60 @@ async function ensureAudioUrl(track) {
   return track.audioUrl || '';
 }
 
+// ===== 磁带盒音频桥：Godot 读不了 IndexedDB，由 JS 把音频换成当前会话可用的 blob URL =====
+const tapeAudioUrls = new Map();
+
+async function ensureTrackAudioUrl(track) {
+  if (!track || !track.hasAudio) return '';
+  const url = await ensureAudioUrl(track);
+  if (url && url.startsWith('blob:')) tapeAudioUrls.set(track.id, url);
+  return url;
+}
+
+let tapeAudioHydrating = null;
+// 刷新后旧的 blob: URL 会失效：从 IndexedDB 重新生成 blob URL，写回 ldk_tape_box_v1 并通知 Godot 重读
+function hydrateTapeBoxAudio() {
+  if (tapeAudioHydrating) return tapeAudioHydrating;
+  tapeAudioHydrating = (async () => {
+    for (const t of musicLibrary) {
+      if (t && !t.isDemo && t.hasAudio) await ensureTrackAudioUrl(t);
+    }
+    const box = readTapeBox();
+    let changed = false;
+    for (const item of box) {
+      if (!item || !item.id) continue;
+      const isCustom = String(item.id).startsWith('custom-');
+      const staleBlob = String(item.audio || '').startsWith('blob:');
+      if (!item.hasAudio && !staleBlob && !isCustom) continue;
+      let url = tapeAudioUrls.get(item.id) || '';
+      if (!url) {
+        const track = musicLibrary.find(t => t.id === item.id);
+        url = track ? await ensureTrackAudioUrl(track) : '';
+        if (!url) {
+          try {
+            const blob = await loadAudioBlob(item.id);
+            if (blob) {
+              url = URL.createObjectURL(blob);
+              tapeAudioUrls.set(item.id, url);
+            }
+          } catch (e) {}
+        }
+      }
+      if (url) {
+        if (item.audio !== url) { item.audio = url; changed = true; }
+        if (!item.hasAudio) { item.hasAudio = true; changed = true; }
+      } else if (staleBlob) {
+        // 音频确实已经不在了（例如修复前上传）：清掉死链接，避免 Godot 一直报“音频失败”
+        item.audio = '';
+        changed = true;
+      }
+    }
+    if (changed) writeTapeBox(box);
+  })().catch(e => console.warn('磁带盒音频恢复失败', e))
+    .finally(() => { tapeAudioHydrating = null; });
+  return tapeAudioHydrating;
+}
+
 // 轻提示
 function toast(msg) {
   let el = document.getElementById('ldkToast');
@@ -1153,6 +1207,11 @@ async function deleteTrack(id) {
   }
   saveLibrary();
   removeTrackFromTapeBox(id);
+  const deadUrl = tapeAudioUrls.get(id);
+  if (deadUrl) {
+    try { URL.revokeObjectURL(deadUrl); } catch (e) {}
+    tapeAudioUrls.delete(id);
+  }
   if (selectedShelfId === id) selectedShelfId = null;
   render();
   toast('已删除「' + name + '」');
@@ -1204,6 +1263,9 @@ window.__publishStudioTrack = async function (track, file) {
       }
     }
   }
+  if (track.hasAudio && track.audioUrl && String(track.audioUrl).startsWith('blob:')) {
+    tapeAudioUrls.set(track.id, track.audioUrl);
+  }
   musicLibrary.unshift(track);
   saveLibrary();
 
@@ -1236,14 +1298,20 @@ function addToTapeBox(track, opts) {
     }
     const idx = state.currentTracks.findIndex(t => t.id === track.id);
     const skin = track.skin || TAPE_SKINS[(idx < 0 ? 0 : idx) % TAPE_SKINS.length];
+    // 自制磁带：确保写进盒子的是本次会话可用的 blob URL（Godot 通过站点 <audio> 播放）
+    let boxAudio = track.audioUrl || '';
+    if (track.hasAudio) {
+      if (!String(boxAudio).startsWith('blob:')) boxAudio = tapeAudioUrls.get(track.id) || '';
+    }
     list.push({
       id: track.id,
       title: track.title || 'UNTITLED',
       author: track.author || '佚名',
       genre: track.subCategory || track.category || '',
       length: trackMinutes(track),
+      hasAudio: !!track.hasAudio,
       audio: (function () {
-        const raw = track.audioUrl || '';
+        const raw = boxAudio;
         if (!raw || raw.startsWith('blob:') || raw.startsWith('data:')) return raw;
         const abs = new URL(raw, location.href);
         // 站内音频存路径（换端口/域名仍可播），外链存完整地址
@@ -1263,6 +1331,8 @@ function addToTapeBox(track, opts) {
     // 搬移语义：放进盒子后立刻从货架移除
     selectedShelfId = null;
     render();
+    // 音频还没恢复到 map 里时，异步补一次（写入后会再通知 Godot 重读）
+    hydrateTapeBoxAudio();
   }
   if (!opts || !opts.deferSwitch) gotoCassetteBox();
   return true;
@@ -1270,6 +1340,8 @@ function addToTapeBox(track, opts) {
 
 // 切到磁带盒视图。Godot 只在整站首次加载时启动一次，切标签不重建 iframe
 function gotoCassetteBox() {
+  // 进盒前把 IndexedDB 音频恢复成本次会话可用的 blob URL，避免 Godot 读到过期地址
+  hydrateTapeBoxAudio();
   const tab = document.querySelector('.view-tab[data-view="tape"]');
   if (tab) tab.click();
   // 每次进磁带盒都让 Godot 重读一次盒子数据（幂等），
@@ -1597,6 +1669,7 @@ function migrateTapeBoxColors() {
   if (changed) writeTapeBox(list);
 }
 migrateTapeBoxColors();
+hydrateTapeBoxAudio();
 initTapeBoxPanel();
 
 render();
