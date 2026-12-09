@@ -145,6 +145,17 @@
 
 // ===== 2. 数据管理 =====
 const LS_KEY = 'ldk_music_data_v1';
+// 内置示例曲目被删除后记录在这里，刷新后也不会再出现
+const HIDDEN_DEMOS_KEY = 'ldk_hidden_demos_v1';
+
+function readHiddenDemos() {
+  try {
+    const list = JSON.parse(localStorage.getItem(HIDDEN_DEMOS_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
 let musicLibrary = [];
 
 // 内置示例曲目（使用可在线播放的公开音频）
@@ -306,7 +317,8 @@ function loadLibrary() {
   try {
     const saved = localStorage.getItem(LS_KEY);
     const custom = saved ? JSON.parse(saved) : [];
-    musicLibrary = [...DEMO_TRACKS, ...custom];
+    const hidden = new Set(readHiddenDemos());
+    musicLibrary = [...DEMO_TRACKS.filter(t => !hidden.has(t.id)), ...custom];
   } catch (e) {
     musicLibrary = [...DEMO_TRACKS];
   }
@@ -367,6 +379,17 @@ async function loadAudioBlob(id) {
   });
   db.close();
   return blob;
+}
+
+async function deleteAudioBlob(id) {
+  const db = await openAudioDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, 'readwrite');
+    tx.objectStore(AUDIO_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
 }
 
 // 取可播放地址：站内音频直接用，工坊上传的从 IndexedDB 还原
@@ -538,6 +561,9 @@ function getCatIcon(cat) {
 
 function filterTracks() {
   let tracks = [...musicLibrary];
+  // 已放进磁带盒的磁带从货架上移走（搬移语义：货架 + 盒子不重复计数）
+  const boxIds = new Set(readTapeBox().map(t => t && t.id).filter(Boolean));
+  if (boxIds.size) tracks = tracks.filter(t => !boxIds.has(t.id));
   if (state.activeCat !== '全部') {
     tracks = tracks.filter(t => t.category === state.activeCat);
   }
@@ -590,6 +616,7 @@ function shelfTapeHTML(t, i) {
           <span class="st-reel"></span>
         </div>
         <div class="st-band"></div>
+        <button class="st-del" type="button" draggable="false" title="删除这盘磁带" aria-label="删除磁带">×</button>
       </div>
     </div>
   `;
@@ -825,6 +852,22 @@ function bindShelfInteractions() {
   shelf.querySelectorAll('.shelf-tape').forEach(el => {
     el.onclick = () => { LDK_SFX.click(); selectShelfTape(el.dataset.trackId || null); };
     el.ondblclick = () => openDetail(state.currentTracks[parseInt(el.dataset.idx, 10)]);
+    // 右键：选中并弹出删除确认
+    el.oncontextmenu = (e) => {
+      if (!el.dataset.trackId) return;
+      e.preventDefault();
+      selectShelfTape(el.dataset.trackId);
+      deleteTrack(el.dataset.trackId);
+    };
+    // 悬停出现的删除按钮（二次确认）
+    const del = el.querySelector('.st-del');
+    if (del) {
+      del.onclick = (e) => {
+        e.stopPropagation();
+        deleteTrack(el.dataset.trackId || '');
+      };
+      del.addEventListener('dragstart', e => e.preventDefault());
+    }
     el.addEventListener('dragstart', e => {
       LDK_SFX.pick();
       selectShelfTape(el.dataset.trackId || null);
@@ -870,6 +913,14 @@ document.querySelectorAll('.modal-overlay').forEach(overlay => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+  }
+  // 选中货架磁带后，Delete / Backspace 删除（输入框内不触发）
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedShelfId) {
+    const ae = document.activeElement;
+    const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
+    if (typing || document.querySelector('.modal-overlay.active')) return;
+    e.preventDefault();
+    deleteTrack(selectedShelfId);
   }
 });
 
@@ -993,6 +1044,51 @@ function writeTapeBox(list) {
   localStorage.setItem('ldk_box_rev', String(Date.now()));
 }
 
+// 从磁带盒里移除某盘磁带（writeTapeBox 会通知 Godot 重读）
+function removeTrackFromTapeBox(id) {
+  const box = readTapeBox();
+  const next = box.filter(t => t && t.id !== id);
+  if (next.length !== box.length) writeTapeBox(next);
+}
+
+// 删除磁带：货架 + 磁带盒 + localStorage / IndexedDB（带二次确认）
+async function deleteTrack(id) {
+  const idx = musicLibrary.findIndex(t => t.id === id);
+  if (idx < 0) {
+    toast('这盘磁带已经不在编曲库里');
+    return;
+  }
+  const track = musicLibrary[idx];
+  const name = track.title || '这盘磁带';
+  if (!window.confirm('确定删除「' + name + '」吗？\n它会同时从货架和磁带盒移除，且无法恢复。')) {
+    return;
+  }
+  // 正在播放的就是这盘磁带时，先停掉播放器
+  const playing = typeof currentPlaylist !== 'undefined' && currentPlaylist[currentPlayingIdx];
+  if (playing && playing.id === id) {
+    audio.pause();
+    audio.src = '';
+    playerBar.classList.remove('active');
+    state.playingIndex = -1;
+    document.title = '🎵 LDK 编曲宇宙 - 探索无限曲风';
+  }
+  musicLibrary.splice(idx, 1);
+  if (track.isDemo) {
+    const hidden = readHiddenDemos();
+    if (!hidden.includes(id)) {
+      hidden.push(id);
+      try { localStorage.setItem(HIDDEN_DEMOS_KEY, JSON.stringify(hidden)); } catch (e) {}
+    }
+  } else {
+    try { await deleteAudioBlob(id); } catch (e) {}
+  }
+  saveLibrary();
+  removeTrackFromTapeBox(id);
+  if (selectedShelfId === id) selectedShelfId = null;
+  render();
+  toast('已删除「' + name + '」');
+}
+
 function trackMinutes(track) {
   const t = String(track.duration || '');
   const m = t.match(/^(\d+):(\d+)$/);
@@ -1040,6 +1136,7 @@ window.__publishStudioTrack = async function (track, file) {
 // 把一首编曲写进磁带盒；默认直接切到磁带盒视图
 function addToTapeBox(track, opts) {
   const list = readTapeBox();
+  let added = false;
   if (!list.some(t => t.id === track.id)) {
     if (list.length >= TAPE_BOX_MAX) {
       toast('磁带盒已满（最多 12 盘）');
@@ -1068,6 +1165,12 @@ function addToTapeBox(track, opts) {
       }
     });
     writeTapeBox(list);
+    added = true;
+  }
+  if (added) {
+    // 搬移语义：放进盒子后立刻从货架移除
+    selectedShelfId = null;
+    render();
   }
   if (!opts || !opts.deferSwitch) gotoCassetteBox();
   return true;

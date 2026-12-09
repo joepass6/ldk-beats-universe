@@ -2061,6 +2061,26 @@ body {
   border-radius:8px;
   box-shadow:0 0 20px rgba(125,240,138,.5);
 }
+/* 悬停/选中出现的删除按钮 */
+.shelf-tape .st-del{
+  position:absolute; top:-11px; right:-11px; z-index:3;
+  width:24px; height:24px; padding:0;
+  display:flex; align-items:center; justify-content:center;
+  background:#5c1c1c; color:#f4d7c8;
+  border:2px solid #0b0c0e; border-radius:4px;
+  font-family:'Courier New', monospace; font-size:15px; font-weight:700; line-height:1;
+  cursor:pointer;
+  box-shadow:0 2px 0 #0a0b0d;
+  opacity:0; transform:scale(.85); pointer-events:none;
+  transition:opacity .14s ease, transform .14s ease, background .14s ease;
+}
+.shelf-tape:hover .st-del,
+.shelf-tape.selected .st-del,
+.shelf-tape:focus-within .st-del{
+  opacity:1; transform:scale(1); pointer-events:auto;
+}
+.shelf-tape .st-del:hover{ background:#a52a2a; color:#fff; }
+.shelf-tape .st-del:active{ transform:translateY(2px); box-shadow:0 0 0 #0a0b0d; }
 .tbp-head{ display:flex; align-items:baseline; gap:10px; margin-bottom:8px; }
 .tbp-title{ font-family:'Press Start 2P', 'Courier New', monospace; font-size:11px; color:#e9f3ff; letter-spacing:1px; }
 .tbp-count{ font-family:'Courier New', monospace; font-size:11px; letter-spacing:1px; color:#8ef0c0; }
