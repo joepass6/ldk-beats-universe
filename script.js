@@ -344,11 +344,13 @@ function saveLibrary() {
 // 自定义音频用 IndexedDB 存 Blob（localStorage 放不下大文件）
 const AUDIO_DB = 'ldk_audio_v1';
 const AUDIO_STORE = 'files';
+// 版本号 2：老库里若缺少 files 表，升级时补建，避免上传时报 NotFoundError
+const AUDIO_DB_VERSION = 2;
 
 function openAudioDB() {
   return new Promise((resolve, reject) => {
     if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
-    const req = indexedDB.open(AUDIO_DB, 1);
+    const req = indexedDB.open(AUDIO_DB, AUDIO_DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(AUDIO_STORE)) db.createObjectStore(AUDIO_STORE);
@@ -958,9 +960,17 @@ upFileInput.addEventListener('change', e => handleFile(e.target.files[0]));
 ['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('drag'); }));
 dropZone.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
+// 部分系统/浏览器对 mp3、flac 等给出的 MIME 为空或是 octet-stream，用扩展名兜底
+const AUDIO_EXT_RE = /\.(mp3|wav|ogg|oga|flac|m4a|aac|aiff?|opus|weba|webm)$/i;
+function isAudioFile(file) {
+  if (!file) return false;
+  const type = String(file.type || '').toLowerCase();
+  return type.startsWith('audio/') || AUDIO_EXT_RE.test(String(file.name || ''));
+}
+
 function handleFile(file) {
-  if (!file || !file.type.startsWith('audio/')) {
-    alert('请选择音频文件！'); return;
+  if (!isAudioFile(file)) {
+    alert('请选择音频文件（MP3 / WAV / OGG / FLAC 等）！'); return;
   }
   selectedFile = file;
   document.getElementById('filePreview').classList.add('active');
@@ -980,9 +990,6 @@ document.getElementById('uploadForm').addEventListener('submit', async e => {
   e.preventDefault();
   if (!selectedFile) { alert('请选择音频文件！'); return; }
 
-  // 生成 Blob URL
-  const audioUrl = URL.createObjectURL(selectedFile);
-
   const track = {
     id: 'custom-' + Date.now(),
     title: document.getElementById('upTitle').value.trim(),
@@ -993,24 +1000,25 @@ document.getElementById('uploadForm').addEventListener('submit', async e => {
     tags: document.getElementById('upTags').value.split(',').map(s => s.trim()).filter(Boolean),
     description: document.getElementById('upDesc').value.trim(),
     color: selectedColor,
-    audioUrl: audioUrl,
     fileName: selectedFile.name,
     fileSize: selectedFile.size,
+    hasAudio: false,
     isDemo: false,
     createdAt: Date.now()
   };
 
-  musicLibrary.unshift(track);
-  saveLibrary();
-  render();
   closeModal('uploadModal');
 
   // 重置表单
   document.getElementById('uploadForm').reset();
   document.getElementById('filePreview').classList.remove('active');
-  selectedFile = null;
+  document.getElementById('filePreview').innerHTML = '';
   selectedColor = 'aurora';
   document.querySelectorAll('.color-opt').forEach(b => b.classList.toggle('active', b.dataset.color === 'aurora'));
+
+  // 走统一上架逻辑：音频写入 IndexedDB，刷新后仍可播放
+  await window.__publishStudioTrack(track, selectedFile);
+  selectedFile = null;
 
   // 自动打开详情
   openDetail(track);
@@ -1106,11 +1114,14 @@ function tapePresetFor(id) {
 window.__publishStudioTrack = async function (track, file) {
   let savedAudio = false;
   if (file) {
+    // 先建立本次会话可用的 blob URL，再尝试持久化
+    track.audioUrl = URL.createObjectURL(file);
     try {
       await saveAudioBlob(track.id, file);
-      track.audioUrl = URL.createObjectURL(file);
       savedAudio = true;
+      track.hasAudio = true;
     } catch (e) {
+      track.hasAudio = false;
       console.warn('音频持久化失败', e);
     }
   }
@@ -1128,7 +1139,7 @@ window.__publishStudioTrack = async function (track, file) {
   render();
 
   toast(file && !savedAudio
-    ? '已上架（音频仅本次会话可播）'
+    ? '已上架，但音频写入本地失败，刷新后会失效'
     : '已上架：' + track.title);
   return true;
 };

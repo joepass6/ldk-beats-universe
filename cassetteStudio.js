@@ -454,6 +454,7 @@
     if (!inp) return;
     inp.addEventListener('input', () => {
       state.label[k] = inp.value;
+      if (k === 'length') autoLength = '';
       schedulePaint();
     });
   });
@@ -581,6 +582,7 @@
   const publishBtn = document.getElementById('csPublish');
   const audioIn = document.getElementById('csAudioFile');
   let studioAudio = null;
+  let autoLength = '';
 
   function fmtDur(sec) {
     if (!sec || !isFinite(sec)) return '';
@@ -613,10 +615,11 @@
     const label = state.label;
     if (!label.title.trim()) { alert('先在标签上写个曲名，再上架~'); if (titleIn) titleIn.focus(); return; }
 
-    if (!label.length.trim()) {
+    if (!label.length.trim() || label.length === autoLength) {
       const d = await readDuration(file);
       if (d) {
         label.length = d;
+        autoLength = d;
         const lenInput = document.getElementById('csLength');
         if (lenInput) lenInput.value = d;
         schedulePaint();
@@ -669,7 +672,15 @@
       publishStudioTape();
     });
     audioIn.addEventListener('change', e => {
-      studioAudio = e.target.files[0] || null;
+      const f = e.target.files[0] || null;
+      if (f && typeof isAudioFile === 'function' && !isAudioFile(f)) {
+        studioAudio = null;
+        audioIn.value = '';
+        publishBtn.textContent = '📤 上架到编曲库';
+        alert('请选择音频文件（MP3 / WAV / OGG / FLAC 等）！');
+        return;
+      }
+      studioAudio = f;
       if (!studioAudio) { publishBtn.textContent = '📤 上架到编曲库'; return; }
       publishBtn.textContent = '📤 正在上架…';
       publishStudioTape();
