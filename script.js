@@ -527,22 +527,28 @@ hostTapeAudio.preload = 'auto';
 hostTapeAudio.volume = 0.55;
 window.__ldkHostTapeAudio = hostTapeAudio;
 
-// 首次用户手势时用极短静音解锁父页面媒体播放，避免真实浏览器把 play() 判为自动播放
+// 播放序号 + 意图：所有异步回调先对号，上一盘/上一步的残留事件不许打断当前这盘
+let hostTapeSeq = 0;
+let hostTapeIntent = 'idle';   // idle | play | pause | stop
+const HOST_SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
+
+// 首次用户手势时用极短静音解锁父页面媒体播放，避免真实浏览器把 play() 判为自动播放。
+// 关键：必须用独立的临时元素。以前在 hostTapeAudio 上换 src、解锁后再 removeAttribute，
+// 会中断 hostTapeAudio 上正在加载/播放的音频（play() 报 AbortError，元素丢掉来源后报 MEDIA_4），
+// 而这两步什么时候执行取决于静音 WAV 的 play() 何时 resolve，慢设备上可能晚到几秒，
+// 正好砸在新磁带的播放上。
 let hostAudioUnlocked = false;
 window.__ldkUnlockAudio = function () {
   if (hostAudioUnlocked) return;
   hostAudioUnlocked = true;
   try {
-    const a = hostTapeAudio;
-    if (a.src) return;
-    a.muted = true;
-    a.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
-    a.play().then(function () {
-      a.pause();
-      try { a.currentTime = 0; } catch (e) {}
-      a.removeAttribute('src');
-      a.muted = false;
-    }).catch(function () { a.muted = false; });
+    const u = new Audio();
+    u.muted = true;
+    u.preload = 'auto';
+    u.src = HOST_SILENT_WAV;
+    const p = u.play();
+    const done = () => { try { u.pause(); u.removeAttribute('src'); } catch (e) {} };
+    if (p && p.then) p.then(done, done); else setTimeout(done, 800);
   } catch (e) {}
 };
 document.addEventListener('pointerdown', function () { window.__ldkUnlockAudio(); }, true);
@@ -561,45 +567,98 @@ async function resolveTapeAudio(id) {
 
 // 参数：id、Godot 写入盒子时的地址、Godot 的 ok/err 回调
 window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
+  const seq = ++hostTapeSeq;
+  hostTapeIntent = 'play';
   const ok = typeof okCb === 'function' ? okCb : function () {};
   const fail = typeof errCb === 'function' ? errCb : function () {};
+  const alive = () => seq === hostTapeSeq && hostTapeIntent === 'play';
+  let reported = false;
   const failWith = tag => {
+    // 上一次播放/暂停/停止留下的迟到回调：只记诊断，不打断当前状态
+    if (!alive()) { pushAudioDiag('[已忽略] 过期回调 ' + tag); return; }
+    if (reported) return;   // 同一次播放只报一次（onerror 与 play 拒绝可能先后到达）
+    reported = true;
     pushAudioDiag('[播放失败] ' + tag + ' · 地址=' + String(boxUrl || '').slice(0, 120));
     fail((boxUrl || '') + ' | ' + tag);
   };
   (async () => {
     const r = await resolveTapeAudio(id);
+    if (!alive()) return;
     const use = r.url || boxUrl || '';
     const track = musicLibrary.find(t => t.id === id);
     pushAudioDiag('[磁带] ' + (track ? track.title : id) + ' · IDB=' + (r.isCustom ? (r.blob ? r.blob.size + 'B' : '无') : '内置/外链') + ' · 盒内地址=' + String(boxUrl || '空').slice(0, 100));
     if (!use) { failWith('NO_SRC 无音频地址'); return; }
     try {
       const resp = await fetch(use, { cache: 'no-store' });
+      if (!alive()) return;
       if (!resp.ok) {
         pushAudioDiag('[自检] fetch HTTP ' + resp.status);
         failWith('FETCH_' + resp.status + ' 地址失效');
         return;
       }
       const buf = await resp.arrayBuffer();
+      if (!alive()) return;
       pushAudioDiag('[自检] fetch 200 · ' + (resp.headers.get('content-type') || '未知类型') + ' · ' + buf.byteLength + 'B · 实际地址=' + String(use).slice(0, 100));
     } catch (e) {
       pushAudioDiag('[自检] fetch 失败 ' + e.name);
       failWith('FETCH_FAIL 地址失效');
       return;
     }
+    if (!alive()) return;
     const a = hostTapeAudio;
+    // 换源前先清掉旧来源再 load()，让上一次的 play()/load 明确结束；
+    // 否则新旧两次加载会在同一个元素上打架（AbortError / MEDIA_4）。
+    try { a.pause(); } catch (e) {}
+    try { a.removeAttribute('src'); a.load(); } catch (e) {}
     a.muted = false;
-    a.onerror = () => failWith('MEDIA_' + (a.error ? a.error.code : '?'));
+    a.onerror = function () {
+      const code = a.error ? a.error.code : 0;
+      if (!alive() || a.currentSrc !== use) return;
+      if (code === 1) return;   // MEDIA_ERR_ABORTED：我们主动中止的，不算失败
+      // fetch 已经确认这个地址拿得到数据，媒体元素仍报“源不支持”时按解码/格式处理
+      if (code === 3 || code === 4) { failWith('MEDIA_3 解码失败'); return; }
+      if (code === 2) { failWith('MEDIA_2 读取中断'); return; }
+      failWith('MEDIA_' + code + ' 读取失败');
+    };
     a.src = use;
     try { a.currentTime = 0; } catch (e) {}
-    a.play().then(() => ok(boxUrl || use)).catch(e => failWith(e.name || 'PLAY'));
+    const tryPlay = attempt => {
+      a.play().then(function () {
+        if (!alive() || a.currentSrc !== use) return;
+        ok(boxUrl || use);
+      }).catch(function (e) {
+        const nm = (e && e.name) || 'PLAY';
+        if (nm === 'AbortError') {
+          // AbortError 只代表这次 play() 被 pause/换源/新加载打断，不是解码失败
+          if (!alive()) return;
+          if (attempt < 1) {
+            pushAudioDiag('[重试] play 被中断，重试一次');
+            setTimeout(function () { if (alive()) tryPlay(attempt + 1); }, 80);
+            return;
+          }
+          failWith('INTERRUPTED 播放被中断');
+          return;
+        }
+        if (nm === 'NotAllowedError') { failWith('NotAllowedError 播放被拦截'); return; }
+        failWith(nm);
+      });
+    };
+    tryPlay(0);
   })().catch(e => failWith('HOST_' + ((e && e.name) || 'ERR')));
 };
-window.__ldkHostTapePause = function () { try { hostTapeAudio.pause(); } catch (e) {} };
+window.__ldkHostTapePause = function () {
+  hostTapeIntent = 'pause';
+  try { hostTapeAudio.pause(); } catch (e) {}
+};
 window.__ldkHostTapeResume = function () {
-  if (hostTapeAudio.paused) hostTapeAudio.play().catch(function () {});
+  const a = hostTapeAudio;
+  // 没有来源时 play() 会以 NotSupportedError 结束并在元素上留下 MEDIA_4（源不可用），直接忽略
+  if (!a.src || a.ended) return;
+  hostTapeIntent = 'play';
+  if (a.paused) a.play().catch(function () {});
 };
 window.__ldkHostTapeStop = function () {
+  hostTapeIntent = 'stop';
   try { hostTapeAudio.pause(); hostTapeAudio.currentTime = 0; } catch (e) {}
 };
 window.__ldkHostTapeSeek = function (d) {
@@ -614,8 +673,9 @@ window.__ldkHostTapeSeek = function (d) {
 };
 window.__ldkHostTapeFF = function () {
   try {
-    hostTapeAudio.playbackRate = 4;
-    if (hostTapeAudio.paused) hostTapeAudio.play().catch(function () {});
+    const a = hostTapeAudio;
+    a.playbackRate = 4;
+    if (a.src && a.paused) a.play().catch(function () {});
     clearTimeout(window.__ldkHostFFT);
     window.__ldkHostFFT = setTimeout(function () {
       try { hostTapeAudio.playbackRate = 1; } catch (e) {}

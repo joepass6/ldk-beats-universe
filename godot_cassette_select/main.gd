@@ -839,12 +839,15 @@ func _web_audio_err(args: Array) -> void:
 	var reason := "音频失败"
 	if s.find("NO_SRC") >= 0:
 		reason = "无音频"
-	elif s.find("MEDIA_3") >= 0 or s.find("MEDIA_4") >= 0 or s.find("NotSupportedError") >= 0:
+	elif s.find("MEDIA_3") >= 0 or s.find("NotSupportedError") >= 0:
 		reason = "解码失败"
-	elif s.find("MEDIA_2") >= 0 or s.find("FETCH") >= 0:
+	elif s.find("MEDIA_2") >= 0 or s.find("MEDIA_4") >= 0 or s.find("SRC_GONE") >= 0 or s.find("FETCH") >= 0:
 		reason = "地址失效"
 	elif s.find("NotAllowedError") >= 0:
 		reason = "播放被拦截"
+	elif s.find("AbortError") >= 0 or s.find("INTERRUPTED") >= 0:
+		# AbortError 只是 play() 被暂停/换源打断，不是解码失败
+		reason = "播放被中断"
 	elif s.find("ENGINE") >= 0:
 		reason = "引擎加载失败"
 	_ui.status = reason
