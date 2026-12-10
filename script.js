@@ -622,11 +622,14 @@ window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
     };
     a.src = use;
     try { a.currentTime = 0; } catch (e) {}
+    let okSent = false;
+    const okOnce = () => {
+      if (okSent || !alive() || a.currentSrc !== use) return;
+      okSent = true;
+      ok(boxUrl || use);
+    };
     const tryPlay = attempt => {
-      a.play().then(function () {
-        if (!alive() || a.currentSrc !== use) return;
-        ok(boxUrl || use);
-      }).catch(function (e) {
+      a.play().then(okOnce).catch(function (e) {
         const nm = (e && e.name) || 'PLAY';
         if (nm === 'AbortError') {
           // AbortError 只代表这次 play() 被 pause/换源/新加载打断，不是解码失败
@@ -644,6 +647,24 @@ window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
       });
     };
     tryPlay(0);
+    // 看门狗：真实浏览器里媒体管道偶尔会“play() 一直挂起、没有声音也永远不开始”
+    // （页面被切到后台/音频设备被占用时最典型）。9 秒后才 abort 却没装看门狗，
+    // 就只能在用户侧表现为「点了没反应」。这里 6s 没走起来就带诊断重载一次，12s 仍未开始就明确报错。
+    const watchdog = round => {
+      setTimeout(function () {
+        if (!alive()) return;
+        if (a.currentTime > 0.05 || a.readyState >= 2) return;
+        pushAudioDiag('[诊断] ' + (round === 1 ? 6 : 12) + 's 未开始播放 · readyState=' + a.readyState + ' · networkState=' + a.networkState + ' · 错误=' + (a.error ? a.error.code : '无') + ' · 可见性=' + document.visibilityState);
+        if (round === 1) {
+          try { a.load(); } catch (e) {}
+          a.play().then(okOnce).catch(function () {});
+          watchdog(2);
+        } else {
+          failWith('STALLED 播放未开始');
+        }
+      }, 6000);
+    };
+    watchdog(1);
   })().catch(e => failWith('HOST_' + ((e && e.name) || 'ERR')));
 };
 window.__ldkHostTapePause = function () {
