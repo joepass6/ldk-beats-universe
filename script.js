@@ -521,16 +521,148 @@ window.__ldkGodotAudioReport = function (payload) {
   }
 };
 
-// 如果 iframe 里放 blob 音频不稳定，就由父页面持有一个 <audio>，Godot 只发播放指令
+// 音频宿主：WebAudio 主路径，<audio> 兜底。
+// 依据：真实用户机器上出现过 fetch 200、元素读到元数据（readyState=1、networkState=2、无 error）
+// 却永不推进播放时钟的情况——卡的是媒体元素的流式管道，不是文件本身（同页 fetch/解码都正常）。
+// 所以主路径改成 fetch → decodeAudioData → AudioBufferSourceNode，完全不经过元素管道；
+// 只有 WebAudio 不可用（无 AudioContext / 上下文挂起 / 解码失败）时才回退到 <audio>。
+const HOST_VOL = 0.55;
+const WEBA_MAX_BYTES = 16 * 1024 * 1024;   // 源文件上限，再大解码后的 PCM 占用过高
+const WEBA_MAX_SEC = 1200;                 // 解码后时长上限（20 分钟）
+
 const hostTapeAudio = new Audio();
 hostTapeAudio.preload = 'auto';
-hostTapeAudio.volume = 0.55;
+hostTapeAudio.volume = HOST_VOL;
 window.__ldkHostTapeAudio = hostTapeAudio;
 
 // 播放序号 + 意图：所有异步回调先对号，上一盘/上一步的残留事件不许打断当前这盘
 let hostTapeSeq = 0;
 let hostTapeIntent = 'idle';   // idle | play | pause | stop
+let hostTapeMode = '';         // weba | element：实际走的播放路径
 const HOST_SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
+
+// ---- WebAudio 宿主状态 ----
+const weba = {
+  ctx: null, gain: null, src: null,
+  buffer: null, url: '', duration: 0,
+  offset: 0, startedAt: 0, playing: false
+};
+
+function webaCtx() {
+  if (weba.ctx) return weba.ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    const ctx = new AC();
+    const gain = ctx.createGain();
+    gain.gain.value = HOST_VOL;
+    gain.connect(ctx.destination);
+    weba.ctx = ctx;
+    weba.gain = gain;
+  } catch (e) {
+    weba.ctx = null;
+  }
+  return weba.ctx;
+}
+
+// 上下文被自动播放策略挂起时，等一小会儿看能否恢复（手势内调用通常立刻恢复）
+async function webaWake(ms) {
+  const ctx = weba.ctx;
+  if (!ctx) return false;
+  if (ctx.state === 'running') return true;
+  try { ctx.resume(); } catch (e) {}
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (ctx.state === 'running') return true;
+    await new Promise(r => setTimeout(r, 60));
+  }
+  return ctx.state === 'running';
+}
+
+function webaPos() {
+  if (!weba.playing || !weba.ctx) return weba.offset;
+  const p = weba.offset + Math.max(0, weba.ctx.currentTime - weba.startedAt);
+  return weba.duration ? Math.min(p, weba.duration) : p;
+}
+
+function webaKillSrc() {
+  const s = weba.src;
+  weba.src = null;
+  if (!s) return;
+  try { s.onended = null; } catch (e) {}
+  try { s.stop(0); } catch (e) {}
+  try { s.disconnect(); } catch (e) {}
+}
+
+function webaStart(pos) {
+  const ctx = weba.ctx;
+  if (!ctx || !weba.buffer) return false;
+  webaKillSrc();
+  const s = ctx.createBufferSource();
+  s.buffer = weba.buffer;
+  s.connect(weba.gain);
+  const at = Math.max(0, Math.min(pos, Math.max(0, weba.duration - 0.02)));
+  try { s.start(0, at); } catch (e) { return false; }
+  weba.src = s;
+  weba.offset = at;
+  weba.startedAt = ctx.currentTime;
+  weba.playing = true;
+  s.onended = function () {
+    if (weba.src !== s) return;   // 主动停止/换位
+    weba.playing = false;
+    weba.offset = weba.duration;
+    weba.src = null;
+    pushAudioDiag('[WebAudio] 播放结束');
+  };
+  return true;
+}
+
+function webaPauseNow() {
+  if (!weba.playing) return;
+  weba.offset = webaPos();
+  webaKillSrc();
+  weba.playing = false;
+}
+
+// 解码字节并起播；失败时把原因交给 <audio> 兜底
+async function webaPlayBytes(bytes, url) {
+  const ctx = webaCtx();
+  if (!ctx) return { ok: false, why: 'NO_CTX' };
+  if (!(await webaWake(1500))) return { ok: false, why: 'CTX_' + ctx.state };
+  if (bytes.byteLength > WEBA_MAX_BYTES) return { ok: false, why: 'TOO_LARGE' };
+  if (weba.buffer && weba.url === url) {
+    // 同一地址（暂停后再装带）复用已解码的 buffer
+    weba.duration = weba.buffer.duration;
+  } else {
+    pushAudioDiag('[WebAudio] 解码中 · ' + bytes.byteLength + 'B');
+    const t0 = performance.now();
+    let decoded = null;
+    try {
+      decoded = await ctx.decodeAudioData(bytes);
+    } catch (e) {
+      return { ok: false, why: 'DECODE_' + ((e && e.name) || 'ERR') };
+    }
+    const ms = Math.round(performance.now() - t0);
+    if (!decoded || !decoded.duration) return { ok: false, why: 'DECODE_EMPTY' };
+    if (decoded.duration > WEBA_MAX_SEC) {
+      weba.buffer = null;
+      weba.url = '';
+      return { ok: false, why: 'TOO_LONG' };
+    }
+    weba.buffer = decoded;
+    weba.url = url;
+    weba.duration = decoded.duration;
+    pushAudioDiag('[WebAudio] 解码完成 ' + ms + 'ms · ' + decoded.duration.toFixed(1) + 's · ' + decoded.numberOfChannels + 'ch @' + decoded.sampleRate + 'Hz');
+  }
+  if (!webaStart(0)) return { ok: false, why: 'START' };
+  // 起播后确认时钟真的在走：element 那种“元数据就绪但时钟不动”的病，AudioContext 也可能有变种
+  await new Promise(r => setTimeout(r, 250));
+  if (weba.ctx.currentTime - weba.startedAt <= 0.05) {
+    webaPauseNow();
+    return { ok: false, why: 'CLOCK_STUCK' };
+  }
+  return { ok: true };
+}
 
 // 首次用户手势时用极短静音解锁父页面媒体播放，避免真实浏览器把 play() 判为自动播放。
 // 关键：必须用独立的临时元素。以前在 hostTapeAudio 上换 src、解锁后再 removeAttribute，
@@ -539,6 +671,11 @@ const HOST_SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQ
 // 正好砸在新磁带的播放上。
 let hostAudioUnlocked = false;
 window.__ldkUnlockAudio = function () {
+  // WebAudio 也要在同一次手势里唤醒，否则 AudioContext 会一直 suspended
+  try {
+    const ctx = webaCtx();
+    if (ctx && ctx.state !== 'running') ctx.resume();
+  } catch (e) {}
   if (hostAudioUnlocked) return;
   hostAudioUnlocked = true;
   try {
@@ -588,6 +725,7 @@ window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
     const track = musicLibrary.find(t => t.id === id);
     pushAudioDiag('[磁带] ' + (track ? track.title : id) + ' · IDB=' + (r.isCustom ? (r.blob ? r.blob.size + 'B' : '无') : '内置/外链') + ' · 盒内地址=' + String(boxUrl || '空').slice(0, 100));
     if (!use) { failWith('NO_SRC 无音频地址'); return; }
+    let bytes = null;
     try {
       const resp = await fetch(use, { cache: 'no-store' });
       if (!alive()) return;
@@ -596,15 +734,40 @@ window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
         failWith('FETCH_' + resp.status + ' 地址失效');
         return;
       }
-      const buf = await resp.arrayBuffer();
+      bytes = await resp.arrayBuffer();
       if (!alive()) return;
-      pushAudioDiag('[自检] fetch 200 · ' + (resp.headers.get('content-type') || '未知类型') + ' · ' + buf.byteLength + 'B · 实际地址=' + String(use).slice(0, 100));
+      pushAudioDiag('[自检] fetch 200 · ' + (resp.headers.get('content-type') || '未知类型') + ' · ' + bytes.byteLength + 'B · 实际地址=' + String(use).slice(0, 100));
     } catch (e) {
       pushAudioDiag('[自检] fetch 失败 ' + e.name);
       failWith('FETCH_FAIL 地址失效');
       return;
     }
     if (!alive()) return;
+    // 主路径：WebAudio（fetch 到字节 → 解码 → AudioBufferSourceNode），绕开媒体元素的流式管道
+    let wa = { ok: false, why: 'NO_BYTES' };
+    if (bytes) {
+      try {
+        wa = await webaPlayBytes(bytes, use);
+      } catch (e) {
+        wa = { ok: false, why: 'WEBA_' + ((e && e.name) || 'ERR') };
+      }
+    }
+    if (!alive()) {
+      if (wa.ok) webaPauseNow();   // 解码期间用户已经暂停/停止
+      return;
+    }
+    if (wa.ok) {
+      hostTapeMode = 'weba';
+      try { hostTapeAudio.pause(); } catch (e) {}   // 上一盘可能还挂在元素上
+      pushAudioDiag('[路径] WebAudio · 已起播 · ' + String(use).slice(0, 100));
+      ok(boxUrl || use);
+      return;
+    }
+    pushAudioDiag('[路径] WebAudio 不可用（' + wa.why + '）→ 回退 <audio>');
+    hostTapeMode = 'element';
+    weba.offset = 0;      // 上一盘可能是 WebAudio 在响，先掐掉
+    webaKillSrc();
+    weba.playing = false;
     const a = hostTapeAudio;
     // 换源前先清掉旧来源再 load()，让上一次的 play()/load 明确结束；
     // 否则新旧两次加载会在同一个元素上打架（AbortError / MEDIA_4）。
@@ -626,6 +789,7 @@ window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
     const okOnce = () => {
       if (okSent || !alive() || a.currentSrc !== use) return;
       okSent = true;
+      pushAudioDiag('[路径] <audio> · 已起播 · readyState=' + a.readyState);
       ok(boxUrl || use);
     };
     const tryPlay = attempt => {
@@ -669,9 +833,20 @@ window.__ldkHostTapePlay = function (id, boxUrl, okCb, errCb) {
 };
 window.__ldkHostTapePause = function () {
   hostTapeIntent = 'pause';
+  if (hostTapeMode === 'weba') { webaPauseNow(); return; }
   try { hostTapeAudio.pause(); } catch (e) {}
 };
 window.__ldkHostTapeResume = function () {
+  if (hostTapeMode === 'weba') {
+    if (!weba.buffer) return;
+    hostTapeIntent = 'play';
+    if (weba.playing) return;
+    if (weba.duration && weba.offset >= weba.duration - 0.02) weba.offset = 0;  // 播完后再按播放 = 从头
+    const ctx = weba.ctx;
+    if (ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} }
+    if (!webaStart(weba.offset)) pushAudioDiag('[WebAudio] 继续播放失败');
+    return;
+  }
   const a = hostTapeAudio;
   // 没有来源时 play() 会以 NotSupportedError 结束并在元素上留下 MEDIA_4（源不可用），直接忽略
   if (!a.src || a.ended) return;
@@ -680,9 +855,23 @@ window.__ldkHostTapeResume = function () {
 };
 window.__ldkHostTapeStop = function () {
   hostTapeIntent = 'stop';
+  if (hostTapeMode === 'weba') {
+    weba.offset = 0;
+    webaKillSrc();
+    weba.playing = false;
+    return;
+  }
   try { hostTapeAudio.pause(); hostTapeAudio.currentTime = 0; } catch (e) {}
 };
 window.__ldkHostTapeSeek = function (d) {
+  if (hostTapeMode === 'weba') {
+    if (!weba.buffer) return 'noseek';
+    const pos = Math.max(0, Math.min(weba.duration, webaPos() + d));
+    weba.offset = pos;
+    if (weba.playing) { if (!webaStart(pos)) return 'err'; }
+    else webaKillSrc();
+    return 'ok';
+  }
   try {
     const a = hostTapeAudio;
     const canSeek = a.seekable && a.seekable.length > 0 && a.seekable.end(0) > 0.5;
@@ -693,6 +882,13 @@ window.__ldkHostTapeSeek = function (d) {
   } catch (e) { return 'err'; }
 };
 window.__ldkHostTapeFF = function () {
+  if (hostTapeMode === 'weba') {
+    // WebAudio 直接跳 10s 更可控（Godot 的快进优先走 __ldkHostTapeSeek(+10)，这里是兜底）
+    if (!weba.buffer) return;
+    const pos = Math.min(weba.duration, webaPos() + 10);
+    if (weba.playing) webaStart(pos); else weba.offset = pos;
+    return;
+  }
   try {
     const a = hostTapeAudio;
     a.playbackRate = 4;
@@ -702,6 +898,19 @@ window.__ldkHostTapeFF = function () {
       try { hostTapeAudio.playbackRate = 1; } catch (e) {}
     }, 1500);
   } catch (e) {}
+};
+// 供真实浏览器验证与诊断复制的事件快照
+window.__ldkHostTapeState = function () {
+  return {
+    mode: hostTapeMode,
+    ctx: weba.ctx ? weba.ctx.state : '',
+    webaPlaying: weba.playing,
+    webaPos: +webaPos().toFixed(2),
+    webaDur: +(weba.duration || 0).toFixed(2),
+    elTime: +hostTapeAudio.currentTime.toFixed(2),
+    elReady: hostTapeAudio.readyState,
+    elPaused: hostTapeAudio.paused
+  };
 };
 
 document.addEventListener('DOMContentLoaded', function () {

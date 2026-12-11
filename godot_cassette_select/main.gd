@@ -839,8 +839,11 @@ func _web_audio_err(args: Array) -> void:
 	var reason := "音频失败"
 	if s.find("NO_SRC") >= 0:
 		reason = "无音频"
-	elif s.find("MEDIA_3") >= 0 or s.find("NotSupportedError") >= 0:
+	elif s.find("DECODE_FAIL") >= 0 or s.find("MEDIA_3") >= 0 or s.find("NotSupportedError") >= 0:
 		reason = "解码失败"
+	elif s.find("STALLED") >= 0:
+		# 元数据/地址都正常，但播放时钟不推进：媒体元素的流式管道卡住，不是文件问题
+		reason = "播放未开始"
 	elif s.find("MEDIA_2") >= 0 or s.find("MEDIA_4") >= 0 or s.find("SRC_GONE") >= 0 or s.find("FETCH") >= 0:
 		reason = "地址失效"
 	elif s.find("NotAllowedError") >= 0:
